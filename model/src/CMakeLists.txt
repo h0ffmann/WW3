@@ -51,7 +51,7 @@ if(WW_KOKKOS)
   # NAPROC keys of ww_cprt_va (IPAR 14, 15), the MPI path of W3CPRT;
   # 0.15 widened the ww_outg_va packet under MPI (integer slots 26, 27);
   # 0.17 added the PDLIB block solver (ww_pdlib_jgs_setup, ww_pdlib_jgs_solve,
-  # PATCH.md section 38).
+  # PATCH.md section 39).
   find_package(ww_kokkos 0.17 REQUIRED)
   target_link_libraries(ww3_lib PUBLIC ww_kokkos::ww_kokkos)
   # Wiring units (h0ffmann/ww3-gpu, kokkos/src/fortran_iface/PATCH.md section 9): each

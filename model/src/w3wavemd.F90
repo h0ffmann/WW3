@@ -2020,7 +2020,7 @@ CONTAINS
 #ifdef W3_PDLIB
 #ifdef W3_KOKKOS
                 ! ww3-gpu: the block implicit solver on Kokkos behind WW_KOKKOS_PDLIB
-                ! (w3kokkos_pdlibmd.F90, PATCH.md section 38); its MPI calls are the
+                ! (w3kokkos_pdlibmd.F90, PATCH.md section 39); its MPI calls are the
                 ! Fortran's, run by that module's hooks in the solver's order.
                 IF (KOKKOS_PDLIB) THEN
                   CALL W3KOKKOS_PDLIB_JGS ( IMOD, FACX, FACX, DTG, VGX, VGY, UGDTUPDATE )

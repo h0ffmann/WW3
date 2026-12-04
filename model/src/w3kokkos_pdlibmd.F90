@@ -5,7 +5,7 @@
 !>        call of the solver kept here, running in the Fortran's order.
 !>
 !> Binds ww_pdlib_jgs_setup and ww_pdlib_jgs_solve of
-!> kokkos/src/fortran_iface/pdlib_c.hpp of h0ffmann/ww3-gpu; PATCH.md section 38 there is the
+!> kokkos/src/fortran_iface/pdlib_c.hpp of h0ffmann/ww3-gpu; PATCH.md section 39 there is the
 !> call-site hunk in w3wavemd.F90. The C++ runs the translation of w3profsmd_pdlib.F90:5463-6406
 !> (kokkos/src/ww_kokkos/pdlib_jgs_block.hpp) on the Fortran's own arrays, host-wrapped: no VA
 !> copy is made anywhere (under W3_PDLIB the spectrum is not resident; W3SRCE stays Fortran and
