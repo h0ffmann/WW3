@@ -487,7 +487,7 @@ CONTAINS
 #endif
     USE W3IDATMD, ONLY: FLCUR
     USE W3WDATMD, ONLY: VA
-    USE W3ADATMD, ONLY: CG, CX, CY, DW, ITER, CFLXYMAX
+    USE W3ADATMD, ONLY: CG, CX, CY, DW, NSEALM, ITER, CFLXYMAX
     USE W3ODATMD, ONLY: ISBPI, BBPI0, BBPIN, FLBPI, NBI
     USE PDLIB_W3PROFSMD, ONLY: KELEM1, KELEM2, KELEM3, FLALL1, FLALL2, FLALL3, NM, DTSI,       &
          ITERX => ITER
@@ -505,14 +505,14 @@ CONTAINS
     ! gfortran's C_LOC demands a POINTER or TARGET argument (PDLIB_BIND note); the W3ADATMD
     ! ITER/CFLXYMAX are POINTERs, the PDLIB_W3PROFSMD arrays of :119-123 carry TARGET since
     ! this unit (declaration only). MERGE would evaluate C_LOC on an unallocated array, so
-    ! each optional pointer is taken with ALLOCATED / C_ASSOCIATED, as PDLIB_BIND does.
+    ! each optional pointer is taken with ALLOCATED / ASSOCIATED, as PDLIB_BIND does.
     PK(1:11) = C_NULL_PTR
-    IF ( C_ASSOCIATED(ITER) ) THEN
+    IF ( ASSOCIATED(ITER) ) THEN
       PK(1) = C_LOC(ITER)
     ELSE
       PK(1) = C_NULL_PTR
     END IF
-    IF ( C_ASSOCIATED(CFLXYMAX) ) THEN
+    IF ( ASSOCIATED(CFLXYMAX) ) THEN
       PK(2) = C_LOC(CFLXYMAX)
     ELSE
       PK(2) = C_NULL_PTR
