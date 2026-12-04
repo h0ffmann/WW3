@@ -449,7 +449,7 @@ CONTAINS
 #if defined(W3_KOKKOS) && defined(W3_ST4) && defined(W3_NL1)
     USE W3KOKKOSMD, ONLY: W3KOKKOS_SRCE_ON, W3KOKKOS_SRCE_STEP, W3KOKKOS_SRCE
 #endif
-#if defined(W3_KOKKOS) && defined(W3_ST4) && defined(W3_NL1) && !defined(W3_PDLIB) && !defined(W3_REF1)
+#if defined(W3_KOKKOS) && defined(W3_ST4) && defined(W3_NL1) && !defined(W3_PDLIB)
     USE W3KOKKOSMD, ONLY: W3KOKKOS_SRCE_BATCH
 #endif
 #ifdef W3_KOKKOS
@@ -2444,7 +2444,7 @@ CONTAINS
 #endif
 #endif
               !
-#if defined(W3_KOKKOS) && defined(W3_ST4) && defined(W3_NL1) && !defined(W3_PDLIB) && !defined(W3_REF1)
+#if defined(W3_KOKKOS) && defined(W3_ST4) && defined(W3_NL1) && !defined(W3_PDLIB)
               ! ww3-gpu: VA current on the host before the Fortran source terms; the batch
               ! below reads and writes the resident VA itself (PATCH.md section 11).
               IF ( .NOT. W3KOKKOS_SRCE_ON(IT) ) CALL W3KOKKOS_VA_HOST_WRITE
@@ -2452,7 +2452,7 @@ CONTAINS
               ! ww3-gpu: VA current on the host before the source terms (PATCH.md section 11).
               CALL W3KOKKOS_VA_HOST_WRITE
 #endif
-#if defined(W3_KOKKOS) && defined(W3_ST4) && defined(W3_NL1) && !defined(W3_PDLIB) && !defined(W3_REF1)
+#if defined(W3_KOKKOS) && defined(W3_ST4) && defined(W3_NL1) && !defined(W3_PDLIB)
               ! ww3-gpu: every sea point of the step in one Kokkos launch
               ! (WW_KOKKOS_SRCE=1); the loop below is the Fortran's, unchanged.
               IF ( W3KOKKOS_SRCE_STEP(IT) ) THEN
@@ -2597,7 +2597,7 @@ CONTAINS
               !$OMP END DO
               !$OMP END PARALLEL
 #endif
-#if defined(W3_KOKKOS) && defined(W3_ST4) && defined(W3_NL1) && !defined(W3_PDLIB) && !defined(W3_REF1)
+#if defined(W3_KOKKOS) && defined(W3_ST4) && defined(W3_NL1) && !defined(W3_PDLIB)
               END IF
 #endif
               !
