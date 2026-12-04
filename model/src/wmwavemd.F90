@@ -1368,9 +1368,16 @@ CONTAINS
                   ! communicator that W3SETO/W3SETG point, w3odatmd.F90:1660
                   ! -1662; the whole read stands when IOPE is off, and under
                   ! PDLIB, where no resident part runs and W3MPIP's mapping
-                  ! answers from the YOW pools).
+                  ! answers from the YOW pools). W3SETW ( I ) joins W3SETG here:
+                  ! W3SETG points IGRID but not VA, and when this iteration
+                  ! made no gridded output (section 9.b skipped, so no
+                  ! W3WAVE ( I ) ran) VA still points at the storage of the
+                  ! last grid W3SETW pointed - W3MPIP's requests were created
+                  ! with VA(1,JSEA) of grid I's own array (w3initmd.F90:5662),
+                  ! so the sync must name that pair (PATCH.md section 49).
+                  CALL W3SETG ( I, MDSE, MDST )
+                  CALL W3SETW ( I, MDSE, MDST )
                   IF ( KOKKOS_IOPE .AND. .NOT. LPDLIB ) THEN
-                    CALL W3SETG ( I, MDSE, MDST )
                     CALL W3KOKKOS_IOPE_READ
                   ELSE
                     CALL W3KOKKOS_VA_HOST_READ
