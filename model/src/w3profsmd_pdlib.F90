@@ -116,11 +116,13 @@ MODULE PDLIB_W3PROFSMD
   REAL, ALLOCATABLE, TARGET     :: CWNB_SIG_M2(:,:)
   REAL, ALLOCATABLE, TARGET     :: U_JAC(:,:)
   REAL, ALLOCATABLE     :: COFRM4(:)
-  REAL*8, ALLOCATABLE   :: FLALL1(:,:,:), KELEM1(:,:,:)
-  REAL*8, ALLOCATABLE   :: FLALL2(:,:,:), KELEM2(:,:,:)
-  REAL*8, ALLOCATABLE   :: FLALL3(:,:,:), KELEM3(:,:,:)
-  REAL*8, ALLOCATABLE   :: NM(:,:,:), DTSI(:)
-  INTEGER, ALLOCATABLE  :: ITER(:)
+  ! (ww3-gpu, unit M6b: TARGET is declaration-only, added for the C_LOC of
+  !  w3kokkos_pdlibmd.F90's explicit-block binding; no statement changed.)
+  REAL*8, ALLOCATABLE, TARGET :: FLALL1(:,:,:), KELEM1(:,:,:)
+  REAL*8, ALLOCATABLE, TARGET :: FLALL2(:,:,:), KELEM2(:,:,:)
+  REAL*8, ALLOCATABLE, TARGET :: FLALL3(:,:,:), KELEM3(:,:,:)
+  REAL*8, ALLOCATABLE, TARGET :: NM(:,:,:), DTSI(:)
+  INTEGER, ALLOCATABLE, TARGET :: ITER(:)
   INTEGER, ALLOCATABLE  :: IS0_pdlib(:)
   INTEGER               :: FreqShiftMethod = 2
   LOGICAL               :: FSGEOADVECT

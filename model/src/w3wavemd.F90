@@ -2004,9 +2004,23 @@ CONTAINS
 #ifdef W3_PDLIB
               IF (FLCX .or. FLCY) THEN
                 IF (.NOT. FSTOTALIMP .AND. .NOT. FSTOTALEXP) THEN
-                  DO ISPEC=1,NSPEC
-                    CALL PDLIB_W3XYPUG ( ISPEC, FACX, FACX, DTG, VGX, VGY, UGDTUPDATE )
-                  END DO
+#ifdef W3_KOKKOS
+                  ! ww3-gpu: the per-component explicit driver on Kokkos behind
+                  ! WW_KOKKOS_PDLIB (w3kokkos_pdlibmd.F90, PATCH.md section 40); the ISPEC
+                  ! loop stays here, its MPI calls are the Fortran's, run by that module's
+                  ! hooks in the routine's order.
+                  IF (KOKKOS_PDLIB) THEN
+                    DO ISPEC=1,NSPEC
+                      CALL W3KOKKOS_PDLIB_XYPUG ( IMOD, ISPEC, FACX, FACX, DTG, VGX, VGY, UGDTUPDATE )
+                    END DO
+                  ELSE
+#endif
+                    DO ISPEC=1,NSPEC
+                      CALL PDLIB_W3XYPUG ( ISPEC, FACX, FACX, DTG, VGX, VGY, UGDTUPDATE )
+                    END DO
+#ifdef W3_KOKKOS
+                  END IF
+#endif
                 END IF
               END IF
 #endif
@@ -2035,7 +2049,18 @@ CONTAINS
               ELSE IF(FSTOTALEXP .and. (IT .ne. 0)) THEN
 #endif
 #ifdef W3_PDLIB
+#ifdef W3_KOKKOS
+                ! ww3-gpu: the explicit block on Kokkos behind WW_KOKKOS_PDLIB
+                ! (w3kokkos_pdlibmd.F90, PATCH.md section 40); RD1/RD2 are the dummies
+                ! PDLIB_W3XYPUG_BLOCK_EXPLICIT computes (:2873-2879), in that wrapper.
+                IF (KOKKOS_PDLIB) THEN
+                  CALL W3KOKKOS_PDLIB_EXPL ( IMOD, FACX, FACX, DTG, VGX, VGY, UGDTUPDATE )
+                ELSE
+#endif
                 CALL PDLIB_W3XYPUG_BLOCK_EXPLICIT(IMOD, FACX, FACX, DTG, VGX, VGY, UGDTUPDATE )
+#ifdef W3_KOKKOS
+                END IF
+#endif
 #endif
 #ifdef W3_PDLIB
               ENDIF
