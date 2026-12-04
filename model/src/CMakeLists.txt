@@ -35,6 +35,7 @@ if(WW_KOKKOS)
   endif()
   # 0.13 is the first ABI with W3XYP3 under MPI (ww_xyp3_batch_mpi,
   # ww_xyp3_mpi_pack, ww_xyp3_mpi_unpack, PATCH.md section 33);
+  # 0.18 adds resident REF1 source batches (PATCH.md section 40).
   # 0.16 adds the separate ww_srce_ref1 entry point and W3SREF's REF1 packet.
   # 0.12 is the first ABI whose W3SRCE packets carry SEED, FLD2 and no LN1
   # (NRSPAR, NISPAR, SRCEB_NPSC and ww_srce's FPI, PATCH.md section 32);
@@ -52,7 +53,7 @@ if(WW_KOKKOS)
   # 0.15 widened the ww_outg_va packet under MPI (integer slots 26, 27);
   # 0.17 added the PDLIB block solver (ww_pdlib_jgs_setup, ww_pdlib_jgs_solve,
   # PATCH.md section 39).
-  find_package(ww_kokkos 0.18 REQUIRED)
+  find_package(ww_kokkos 0.19 REQUIRED)
   target_link_libraries(ww3_lib PUBLIC ww_kokkos::ww_kokkos)
   if("MPI" IN_LIST switches)
     find_package(MPI REQUIRED COMPONENTS C)
