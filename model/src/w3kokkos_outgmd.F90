@@ -34,7 +34,7 @@ MODULE W3KOKKOS_OUTGMD
   LOGICAL :: KOKKOS_OUTG = .FALSE.
   !
   !> outg_c.hpp: WW_OUTG_NIPAR, WW_OUTG_NRPAR, WW_OUTG_NFIELD, WW_OUTG_N1D.
-  INTEGER, PARAMETER :: NIPAR = 25, NRPAR = 10, NFIELD = 46, N1D = 40
+  INTEGER, PARAMETER :: NIPAR = 27, NRPAR = 10, NFIELD = 46, N1D = 40
   !> outg_c.hpp: WW_OUTGP_NIPAR, WW_OUTGP_NRPAR, WW_OUTGP_NFIELD.
   INTEGER, PARAMETER :: NIPARP = 13, NRPARP = 2, NFIELDP = 17
   !
@@ -69,8 +69,9 @@ MODULE W3KOKKOS_OUTGMD
 CONTAINS
   !/ ------------------------------------------------------------------- /
   !> The flag. The translation covers W3OUTG as W3_SHRD compiles it, with or
-  !> without W3_OMPG, and none of MPI (NSEAL /= NSEA), IG1, O8, O9 or T, whose
-  !> statements it does not hold.
+  !> without W3_OMPG, and W3_MPI with W3_DIST (not W3_PDLIB). The local JSEA
+  !> to global ISEA map is the same INIT_GET_ISEA map used by the Fortran.
+  !> IG1, O8, O9 and T still have statements this translation does not hold.
   SUBROUTINE W3KOKKOS_OUTG_SETUP ( IMOD )
     IMPLICIT NONE
     INTEGER, INTENT(IN)     :: IMOD
@@ -78,10 +79,13 @@ CONTAINS
     INTEGER(C_INT)          :: SLOT
     IF ( IMOD < 1 ) RETURN
     OK = .FALSE.
-#ifdef W3_SHRD
+#if defined(W3_SHRD) || (defined(W3_MPI) && defined(W3_DIST))
     OK = .TRUE.
 #endif
-#if defined(W3_MPI) || defined(W3_IG1) || defined(W3_O8) || defined(W3_O9) || defined(W3_T)
+#if defined(W3_MPI) && !defined(W3_DIST)
+    OK = .FALSE.
+#endif
+#if defined(W3_IG1) || defined(W3_O8) || defined(W3_O9) || defined(W3_T) || defined(W3_PDLIB)
     OK = .FALSE.
 #endif
     KOKKOS_OUTG = KOKKOS_PART ( 'OUTG', OK )
@@ -106,7 +110,7 @@ CONTAINS
          PDIR, PSI, PWS, PTHP0, PQP, PPE, PGW, PSW, PTM1, PT1, PT2, PEP, &
          PWST, PNR
     USE W3ODATMD, ONLY: UNDEF, WSCUT, FLOGRD, FLOGR2, FLOGRR, NOGRP,    &
-         NGRPP, NDSE, NOSWLL, ICPRT, DTPRT, DIMP
+         NGRPP, NDSE, NOSWLL, ICPRT, DTPRT, DIMP, IAPROC, NAPROC
     USE W3IORSMD, ONLY: OARST
     USE W3IOGOMD, ONLY: W3OUTG
     USE W3KOKKOS_RESIDENTMD, ONLY: W3KOKKOS_VA_HOST_READ
@@ -186,6 +190,12 @@ CONTAINS
     IPAR(15) = P2MSF(3)
     IPAR(16:20) = E3DF(2,1:5)
     IPAR(21:25) = E3DF(3,1:5)
+    IPAR(26) = 1
+    IPAR(27) = 1
+#ifdef W3_DIST
+    IPAR(26) = IAPROC
+    IPAR(27) = NAPROC
+#endif
     RPAR = (/ DTH, XFR, FTE, FTWL, FTTR, UNDEF, STEXU, STEYU, STEDU,    &
          WSCUT /)
     !
