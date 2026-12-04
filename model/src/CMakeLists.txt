@@ -35,6 +35,7 @@ if(WW_KOKKOS)
   endif()
   # 0.13 is the first ABI with W3XYP3 under MPI (ww_xyp3_batch_mpi,
   # ww_xyp3_mpi_pack, ww_xyp3_mpi_unpack, PATCH.md section 33);
+  # 0.16 adds the separate ww_srce_ref1 entry point and W3SREF's REF1 packet.
   # 0.12 is the first ABI whose W3SRCE packets carry SEED, FLD2 and no LN1
   # (NRSPAR, NISPAR, SRCEB_NPSC and ww_srce's FPI, PATCH.md section 32);
   # 0.11 was the first ABI with W3XYPUG on an unstructured grid (ww_xypug_batch_va);
@@ -49,9 +50,9 @@ if(WW_KOKKOS)
   # ww_kokkos_flag and the ww_wave_* entry points; 0.14 added the IAPROC and
   # NAPROC keys of ww_cprt_va (IPAR 14, 15), the MPI path of W3CPRT;
   # 0.15 widened the ww_outg_va packet under MPI (integer slots 26, 27);
-  # 0.16 added the PDLIB block solver (ww_pdlib_jgs_setup, ww_pdlib_jgs_solve,
-  # PATCH.md section 37).
-  find_package(ww_kokkos 0.16 REQUIRED)
+  # 0.17 added the PDLIB block solver (ww_pdlib_jgs_setup, ww_pdlib_jgs_solve,
+  # PATCH.md section 38).
+  find_package(ww_kokkos 0.17 REQUIRED)
   target_link_libraries(ww3_lib PUBLIC ww_kokkos::ww_kokkos)
   # Wiring units (h0ffmann/ww3-gpu, kokkos/src/fortran_iface/PATCH.md section 9): each
   # unit is one file w3kokkos_<unit>md.F90 holding MODULE W3KOKKOS_<UNIT>MD and its

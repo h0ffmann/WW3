@@ -449,7 +449,7 @@ CONTAINS
 #if defined(W3_KOKKOS) && defined(W3_ST4) && defined(W3_NL1)
     USE W3KOKKOSMD, ONLY: W3KOKKOS_SRCE_ON, W3KOKKOS_SRCE_STEP, W3KOKKOS_SRCE
 #endif
-#if defined(W3_KOKKOS) && defined(W3_ST4) && defined(W3_NL1) && !defined(W3_PDLIB)
+#if defined(W3_KOKKOS) && defined(W3_ST4) && defined(W3_NL1) && !defined(W3_PDLIB) && !defined(W3_REF1)
     USE W3KOKKOSMD, ONLY: W3KOKKOS_SRCE_BATCH
 #endif
 #ifdef W3_KOKKOS
@@ -2020,7 +2020,7 @@ CONTAINS
 #ifdef W3_PDLIB
 #ifdef W3_KOKKOS
                 ! ww3-gpu: the block implicit solver on Kokkos behind WW_KOKKOS_PDLIB
-                ! (w3kokkos_pdlibmd.F90, PATCH.md section 37); its MPI calls are the
+                ! (w3kokkos_pdlibmd.F90, PATCH.md section 38); its MPI calls are the
                 ! Fortran's, run by that module's hooks in the solver's order.
                 IF (KOKKOS_PDLIB) THEN
                   CALL W3KOKKOS_PDLIB_JGS ( IMOD, FACX, FACX, DTG, VGX, VGY, UGDTUPDATE )
@@ -2419,7 +2419,7 @@ CONTAINS
 #endif
 #endif
               !
-#if defined(W3_KOKKOS) && defined(W3_ST4) && defined(W3_NL1) && !defined(W3_PDLIB)
+#if defined(W3_KOKKOS) && defined(W3_ST4) && defined(W3_NL1) && !defined(W3_PDLIB) && !defined(W3_REF1)
               ! ww3-gpu: VA current on the host before the Fortran source terms; the batch
               ! below reads and writes the resident VA itself (PATCH.md section 11).
               IF ( .NOT. W3KOKKOS_SRCE_ON(IT) ) CALL W3KOKKOS_VA_HOST_WRITE
@@ -2427,7 +2427,7 @@ CONTAINS
               ! ww3-gpu: VA current on the host before the source terms (PATCH.md section 11).
               CALL W3KOKKOS_VA_HOST_WRITE
 #endif
-#if defined(W3_KOKKOS) && defined(W3_ST4) && defined(W3_NL1) && !defined(W3_PDLIB)
+#if defined(W3_KOKKOS) && defined(W3_ST4) && defined(W3_NL1) && !defined(W3_PDLIB) && !defined(W3_REF1)
               ! ww3-gpu: every sea point of the step in one Kokkos launch
               ! (WW_KOKKOS_SRCE=1); the loop below is the Fortran's, unchanged.
               IF ( W3KOKKOS_SRCE_STEP(IT) ) THEN
@@ -2509,7 +2509,8 @@ CONTAINS
                     ! ww3-gpu: W3SRCE on Kokkos (WW_KOKKOS_SRCE=1), unless this
                     ! call takes a branch the kernel leaves to the Fortran.
                     IF ( W3KOKKOS_SRCE_ON(IT) ) THEN
-                      CALL W3KOKKOS_SRCE ( IT, VA(:,JSEA), VSioDummy,      &
+                      CALL W3KOKKOS_SRCE ( IT, ISEA, IX, IY, VA(:,JSEA),   &
+                           VSioDummy,                                      &
                            VDioDummy, SHAVETOTioDummy, WN(1:NK,ISEA),      &
                            CG(1:NK,ISEA), DW(ISEA), U10(ISEA), U10D(ISEA), &
                            AS(ISEA), UST(ISEA), USTDIR(ISEA), ICE(ISEA),   &
@@ -2571,7 +2572,7 @@ CONTAINS
               !$OMP END DO
               !$OMP END PARALLEL
 #endif
-#if defined(W3_KOKKOS) && defined(W3_ST4) && defined(W3_NL1) && !defined(W3_PDLIB)
+#if defined(W3_KOKKOS) && defined(W3_ST4) && defined(W3_NL1) && !defined(W3_PDLIB) && !defined(W3_REF1)
               END IF
 #endif
               !
