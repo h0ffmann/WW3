@@ -44,18 +44,22 @@ CONTAINS
   !/ ------------------------------------------------------------------- /
   !> The flag. Only W3_SHRD's copy loop of W3IOPE (w3iopomd.F90:1210-1217)
   !> reads VA by MAPFS; under W3_MPI the spectra arrive through the
-  !> requests of W3MPIO, and W3WAVE keeps its single host read there.
+  !> requests of W3MPIO (MPI_SEND_INIT of VA(1,JSEA), w3initmd.F90:5677,
+  !> into SPPNT, :5740), and W3WAVE keeps its single host read of the
+  !> output time there (w3wavemd.F90:2671-2674). Every call of this unit's
+  !> readers is compiled only under W3_SHRD (w3wavemd.F90:2933, :2959,
+  !> :2976, w3iotrmd.F90:719, wmwavemd.F90:1381), so W3_MPI accepts the
+  !> part with nothing left for it to do: the port covers the point
+  !> outputs there through the W3MPIO path and that read, and the resident
+  !> preset no longer stops on IOPE under MPI.
   SUBROUTINE W3KOKKOS_PNT_SETUP ( IMOD )
     IMPLICIT NONE
     INTEGER, INTENT(IN)     :: IMOD
     LOGICAL                 :: OK
     IF ( IMOD < 1 ) RETURN
     OK = .FALSE.
-#ifdef W3_SHRD
+#if defined(W3_SHRD) || defined(W3_MPI)
     OK = .TRUE.
-#endif
-#ifdef W3_MPI
-    OK = .FALSE.
 #endif
     KOKKOS_IOPE = KOKKOS_PART ( 'IOPE', OK )
     CALL W3KOKKOS_REGISTER ( 'IOPE', KOKKOS_IOPE )

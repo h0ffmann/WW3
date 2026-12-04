@@ -23,7 +23,8 @@ MODULE W3KOKKOS_UPDVMD
   PRIVATE
   PUBLIC :: KOKKOS_UPDV, W3KOKKOS_UICE, W3KOKKOS_UPDV_SETUP
   !
-  !> WW_KOKKOS_UPDV=1 on a build where JSEA = ISEA (W3KOKKOS_UPDV_SETUP).
+  !> WW_KOKKOS_UPDV=1 on a build whose VA columns this wrapper computes
+  !> (W3KOKKOS_UPDV_SETUP).
   LOGICAL :: KOKKOS_UPDV = .FALSE.
   !
   INTERFACE
@@ -48,17 +49,20 @@ MODULE W3KOKKOS_UPDVMD
 CONTAINS
   !/ ------------------------------------------------------------------- /
   !> The flag. W3_SHRD (NAPROC = 1, so JSEA = ISEA, w3parall.F90:1236) and
-  !> neither W3_MPI nor W3_PDLIB, whose JSEA this wrapper does not compute.
+  !> W3_MPI with W3_DIST, where the wrapper takes the owned JSEA columns
+  !> through the same INIT_GET_JSEA_ISPROC as W3UICE itself
+  !> (w3updtmd.F90:1959, :1995). Not W3_PDLIB, whose JSEA comes from the
+  !> YOW node pool (w3parall.F90:1240-1247), unit M6.
   SUBROUTINE W3KOKKOS_UPDV_SETUP ( IMOD )
     IMPLICIT NONE
     INTEGER, INTENT(IN)     :: IMOD
     LOGICAL                 :: OK
     IF ( IMOD < 1 ) RETURN
     OK = .FALSE.
-#ifdef W3_SHRD
+#if defined(W3_SHRD) || (defined(W3_MPI) && defined(W3_DIST))
     OK = .TRUE.
 #endif
-#if defined(W3_MPI) || defined(W3_PDLIB)
+#ifdef W3_PDLIB
     OK = .FALSE.
 #endif
     KOKKOS_UPDV = KOKKOS_PART ( 'UPDV', OK )
@@ -74,11 +78,15 @@ CONTAINS
   !> when MAPST2 without the bit is 0 (:1992), that is when MAPST2 on exit is
   !> 0. The two cases exclude each other (ICEI >= FICEN against < FICEN), and
   !> MAPSF visits each sea cell once. So the columns are the sea points whose
-  !> bit changed and whose MAPST2 on exit is odd or 0.
+  !> bit changed and whose MAPST2 on exit is odd or 0. Under W3_MPI only the
+  !> owning rank's JSEA is written (:1960, :1996), so the list carries the
+  !> owned JSEA of those points; MAPST2 is a full-grid replica, so the bit
+  !> test itself runs on the same values on every rank.
   SUBROUTINE W3KOKKOS_UICE ( VA )
-    USE W3GDATMD, ONLY: NX, NY, NSEA, NSPEC, MAPSF, MAPST2, IGRID
+    USE W3GDATMD, ONLY: NX, NY, NSEA, NSEAL, NSPEC, MAPSF, MAPST2, IGRID
     USE W3ADATMD, ONLY: NSEALM
-    USE W3ODATMD, ONLY: NDSE
+    USE W3ODATMD, ONLY: IAPROC, NDSE
+    USE W3PARALL, ONLY: INIT_GET_JSEA_ISPROC
     USE W3SERVMD, ONLY: EXTCDE
     USE W3UPDTMD, ONLY: W3UICE
 !$  USE OMP_LIB, ONLY: OMP_IN_PARALLEL
@@ -87,13 +95,13 @@ CONTAINS
     INTEGER, ALLOCATABLE    :: MAPOLD(:,:)
     INTEGER(C_INT), ALLOCATABLE :: COLS(:)
     INTEGER(C_INT)          :: IERR
-    INTEGER                 :: ISEA, IX, IY, N
+    INTEGER                 :: ISEA, JSEA, ISPROC, IX, IY, N
 !$  IF ( OMP_IN_PARALLEL() ) THEN
 !$    WRITE (NDSE,'(A)') '*** WAVEWATCH III ERROR IN W3KOKKOS_UPDVMD : '// &
 !$         'VA SYNC CALLED INSIDE AN OPENMP PARALLEL REGION'
 !$    CALL EXTCDE ( 1 )
 !$  END IF
-    ALLOCATE ( MAPOLD(NY,NX), COLS(MAX(NSEA,1)) )
+    ALLOCATE ( MAPOLD(NY,NX), COLS(MAX(NSEAL,1)) )
     MAPOLD = MAPST2
     IERR = WW_VA_HOST_UPDATE ( IGRID, VA, INT(NSPEC,C_INT),             &
          INT(NSEALM,C_INT) )
@@ -106,8 +114,13 @@ CONTAINS
       IY     = MAPSF(ISEA,2)
       IF ( MOD(MAPOLD(IY,IX),2) .NE. MOD(MAPST2(IY,IX),2) .AND.          &
            ( MOD(MAPST2(IY,IX),2) .EQ. 1 .OR. MAPST2(IY,IX) .EQ. 0 ) ) THEN
-        N       = N + 1
-        COLS(N) = INT ( ISEA, C_INT )
+        CALL INIT_GET_JSEA_ISPROC ( ISEA, JSEA, ISPROC )
+        ! W3UICE zeroes VA(:,JSEA) only there (w3updtmd.F90:1960, :1996);
+        ! a rank with IAPROC > NAPROC never matches, which is its LOCAL.
+        IF ( IAPROC .EQ. ISPROC ) THEN
+          N       = N + 1
+          COLS(N) = INT ( JSEA, C_INT )
+        END IF
       END IF
     END DO
 #endif

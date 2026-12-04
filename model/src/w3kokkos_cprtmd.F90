@@ -30,8 +30,10 @@ MODULE W3KOKKOS_CPRTMD
   !> WW_KOKKOS_CPRT=1 on a build the translation covers (W3KOKKOS_CPRT_SETUP).
   LOGICAL :: KOKKOS_CPRT = .FALSE.
   !
-  !> cprt_c.hpp: WW_CPRT_NIPAR, WW_CPRT_NRPAR.
-  INTEGER, PARAMETER :: NIPAR = 13, NRPAR = 10
+  !> cprt_c.hpp: WW_CPRT_NIPAR, WW_CPRT_NRPAR. Since the MPI path of this
+  !> unit, 14 and 15 carry IAPROC and NAPROC; 13 is the W3_SHRD-only build
+  !> of an install before it, which the shim still accepts (PATCH.md §34).
+  INTEGER, PARAMETER :: NIPAR = 15, NRPAR = 10
   !
   INTERFACE
     INTEGER(C_INT) FUNCTION WW_CPRT_VA ( IGRID, IPAR, NIPAR, RPAR,      &
@@ -59,8 +61,14 @@ MODULE W3KOKKOS_CPRTMD
 CONTAINS
   !/ ------------------------------------------------------------------- /
   !> The flag. The translation covers W3CPRT as W3_SHRD compiles it, with or
-  !> without W3_OMPG (W3CPRT has no OpenMP), and not W3_MPI (NSEAL /= NSEA,
-  !> INIT_GET_ISEA) or W3_T, whose statements it does not hold.
+  !> without W3_OMPG (W3CPRT has no OpenMP), and as W3_MPI with W3_DIST
+  !> compiles it: the kernel loop is over the local JSEA (w3iosfmd.F90:243)
+  !> and the global arrays are read at INIT_GET_ISEA's ISEA (w3parall.F90:1487),
+  !> the map the wrapper's scan and the shim both use. Not W3_T, whose
+  !> statements it does not hold; not W3_PDLIB, whose ISEA comes from the
+  !> YOW node pool (w3parall.F90:1493-1498), unit M6. The exchange of the
+  !> partition points (w3iosfmd.F90:575-637) is in W3IOSF, not in W3CPRT,
+  !> and stays Fortran.
   SUBROUTINE W3KOKKOS_CPRT_SETUP ( IMOD )
     IMPLICIT NONE
     INTEGER, INTENT(IN)     :: IMOD
@@ -68,10 +76,13 @@ CONTAINS
     INTEGER(C_INT)          :: SLOT
     IF ( IMOD < 1 ) RETURN
     OK = .FALSE.
-#ifdef W3_SHRD
+#if defined(W3_SHRD) || (defined(W3_MPI) && defined(W3_DIST))
     OK = .TRUE.
 #endif
-#if defined(W3_MPI) || defined(W3_T)
+#if defined(W3_MPI) && !defined(W3_DIST)
+    OK = .FALSE.
+#endif
+#if defined(W3_T) || defined(W3_PDLIB)
     OK = .FALSE.
 #endif
     KOKKOS_CPRT = KOKKOS_PART ( 'CPRT', OK )
@@ -91,8 +102,9 @@ CONTAINS
     USE W3ADATMD, ONLY: WN, CG, U10, U10D, DW, NSEALM
     USE W3WDATMD, ONLY: VA, ASF
     USE W3ODATMD, ONLY: OUTPTS, O6INIT, ICPRT, DTPRT, DIMP, PTMETH,      &
-         IHMAX, HSPMIN, WSMULT, WSCUT, PTFCUT, FLCOMB, IAPROC, NAPERR,   &
-         NDSE
+         IHMAX, HSPMIN, WSMULT, WSCUT, PTFCUT, FLCOMB, IAPROC, NAPROC,   &
+         NAPERR, NDSE
+    USE W3PARALL, ONLY: INIT_GET_ISEA
     USE W3DISPMD, ONLY: NAR1D, N1MAX, EWN1, ECG1, DSIE
     USE W3IOSFMD, ONLY: W3CPRT
     USE W3KOKKOS_RESIDENTMD, ONLY: W3KOKKOS_VA_HOST_READ
@@ -116,7 +128,7 @@ CONTAINS
     ! :270-274): the Fortran W3CPRT writes its lines and stops.
     FORT = .FALSE.
     DO JSEA=1, NSEAL
-      ISEA   = JSEA
+      CALL INIT_GET_ISEA ( ISEA, JSEA )   ! :248; the identity under W3_SHRD
       IX     = MAPSF(ISEA,1)
       IY     = MAPSF(ISEA,2)
       IF ( MAPSTA(IY,IX) .LT. 0 ) CYCLE
@@ -150,6 +162,8 @@ CONTAINS
       IPAR(11) = DIMP
       IPAR(12) = NAR1D
       IPAR(13) = N1MAX
+      IPAR(14) = IAPROC
+      IPAR(15) = NAPROC
       RPAR = (/ DTH, XFR, FACHFE, FTE, HSPMIN, WSMULT, WSCUT, PTFCUT,    &
            UNDEF, DSIE /)
       IERR = WW_CPRT_VA ( IGRID, IPAR, INT(NIPAR,C_INT), RPAR,          &
