@@ -13,6 +13,9 @@
 !>
 !> Calling order:
 !>
+!>     CALL WW_KOKKOS_LOCAL_RANK ( RANK, NRANKS )
+!>                                           ! under MPI, before WW_KOKKOS_INIT:
+!>                                           ! the node-local rank and size
 !>     IERR = WW_KOKKOS_INIT ( -1 )          ! once per process, W3INIT
 !>     CALL W3KOKKOS_SETUP                   ! sets KOKKOS_SNL1
 !>     IERR = WW_SNL1_INIT ( NK, NTH, ..., SIG(1) )
@@ -322,13 +325,24 @@ MODULE W3KOKKOSMD
   INTERFACE
      !
      !> Start the Kokkos runtime. COMM_F is an MPI_Comm_c2f handle or -1;
-     !> phase 1 ignores it and takes the device from WW_KOKKOS_DEVICE_ID.
+     !> it is ignored: the device comes from WW_KOKKOS_DEVICE_ID, else from
+     !> the node-local rank of WW_KOKKOS_LOCAL_RANK, else 0.
      !> Idempotent. Returns 0 on success.
      INTEGER(C_INT) FUNCTION WW_KOKKOS_INIT ( COMM_F )                  &
           BIND(C, NAME='ww_kokkos_init')
        IMPORT :: C_INT
        INTEGER(C_INT), VALUE :: COMM_F
      END FUNCTION WW_KOKKOS_INIT
+     !
+     !> The node-local rank and size, from MPI_COMM_SPLIT_TYPE of
+     !> MPI_COMM_WORLD with MPI_COMM_TYPE_SHARED in W3INIT. Call before
+     !> WW_KOKKOS_INIT; without it the rank is 0 of 1. An out-of-range pair
+     !> is reported and ignored.
+     SUBROUTINE WW_KOKKOS_LOCAL_RANK ( RANK, NRANKS )                   &
+          BIND(C, NAME='ww_kokkos_local_rank')
+       IMPORT :: C_INT
+       INTEGER(C_INT), VALUE :: RANK, NRANKS
+     END SUBROUTINE WW_KOKKOS_LOCAL_RANK
      !
      !> Release the shim's buffers and shut Kokkos down if, and only if,
      !> WW_KOKKOS_INIT started it.

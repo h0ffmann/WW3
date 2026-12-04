@@ -55,8 +55,10 @@ if(WW_KOKKOS)
   # PATCH.md section 39); 0.18 added ww_srce_batch_ref1_va (PATCH.md section 40);
   # 0.19 added the CUDA-aware MPI buffers for XYP3 (PATCH.md section 41);
   # 0.20 added the PDLIB explicit paths (ww_pdlib_explicit_setup, ww_pdlib_xypug,
-  # ww_pdlib_expl_block, PATCH.md section 42, additions only).
-  find_package(ww_kokkos 0.20 REQUIRED)
+  # ww_pdlib_expl_block, PATCH.md section 42, additions only);
+  # 0.21 added ww_kokkos_local_rank, the node-local rank for device selection
+  # and the per-rank thread budget (PATCH.md section 43, additions only).
+  find_package(ww_kokkos 0.21 REQUIRED)
   target_link_libraries(ww3_lib PUBLIC ww_kokkos::ww_kokkos)
   if("MPI" IN_LIST switches)
     find_package(MPI REQUIRED COMPONENTS C)
