@@ -47,8 +47,11 @@ if(WW_KOKKOS)
   # propagation on the resident VA (ww_xyp3_batch_va, ww_ktp3_batch_va); 0.5 added the resident VA (ww_va_*, ww_srce_batch_va) and covers
   # ww_xyp3_batch and ww_ktp3_batch, added under 0.4; 0.4 added ww_srce_batch, 0.3
   # ww_kokkos_flag and the ww_wave_* entry points; 0.14 added the IAPROC and
-  # NAPROC keys of ww_cprt_va (IPAR 14, 15), the MPI path of W3CPRT.
-  find_package(ww_kokkos 0.14 REQUIRED)
+  # NAPROC keys of ww_cprt_va (IPAR 14, 15), the MPI path of W3CPRT;
+  # 0.15 widened the ww_outg_va packet under MPI (integer slots 26, 27);
+  # 0.16 added the PDLIB block solver (ww_pdlib_jgs_setup, ww_pdlib_jgs_solve,
+  # PATCH.md section 37).
+  find_package(ww_kokkos 0.16 REQUIRED)
   target_link_libraries(ww3_lib PUBLIC ww_kokkos::ww_kokkos)
   # Wiring units (h0ffmann/ww3-gpu, kokkos/src/fortran_iface/PATCH.md section 9): each
   # unit is one file w3kokkos_<unit>md.F90 holding MODULE W3KOKKOS_<UNIT>MD and its
