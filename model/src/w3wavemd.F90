@@ -3068,7 +3068,9 @@ CONTAINS
           TOUT(:) = TONEXT(:,J)
           DTTST   = DSEC21 ( TIME, TOUT )
           IF ( DTTST .EQ. 0. ) THEN
-#if defined(W3_KOKKOS) && !defined(W3_MPI)
+#ifdef W3_KOKKOS
+            ! ww3-gpu: W3IORS reads VA for the second restart stream too. The
+            ! normal output path synced it earlier; this stream can be due alone.
             CALL W3KOKKOS_VA_HOST_READ
 #endif
             CALL W3IORS ('HOT', NDS(6), XXX, IMOD, FLOUT(8) )
