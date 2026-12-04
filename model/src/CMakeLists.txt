@@ -52,8 +52,13 @@ if(WW_KOKKOS)
   # 0.15 widened the ww_outg_va packet under MPI (integer slots 26, 27);
   # 0.17 added the PDLIB block solver (ww_pdlib_jgs_setup, ww_pdlib_jgs_solve,
   # PATCH.md section 39).
-  find_package(ww_kokkos 0.17 REQUIRED)
+  find_package(ww_kokkos 0.18 REQUIRED)
   target_link_libraries(ww3_lib PUBLIC ww_kokkos::ww_kokkos)
+  if("MPI" IN_LIST switches)
+    find_package(MPI REQUIRED COMPONENTS C)
+    target_sources(ww3_lib PRIVATE w3kokkos_cuda_mpi.c)
+    target_link_libraries(ww3_lib PUBLIC MPI::MPI_C)
+  endif()
   # Wiring units (h0ffmann/ww3-gpu, kokkos/src/fortran_iface/PATCH.md section 9): each
   # unit is one file w3kokkos_<unit>md.F90 holding MODULE W3KOKKOS_<UNIT>MD and its
   # SUBROUTINE W3KOKKOS_<UNIT>_SETUP (IMOD). The glob compiles every unit with no
