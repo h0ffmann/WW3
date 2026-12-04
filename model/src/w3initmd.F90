@@ -436,6 +436,14 @@ CONTAINS
 #endif
     USE W3TRIAMD, ONLY: NVECTRI, AREA_SI, COORDMAX, SPATIAL_GRID
     USE W3GDATMD, ONLY: FSTOTALIMP, FSTOTALEXP
+#ifdef W3_KOKKOS
+    USE W3KOKKOSMD
+    USE W3KOKKOS_UNITSMD
+#ifdef W3_NL1
+    USE W3GDATMD, ONLY: XFR, DTH, LAM, SNLC1, KDCON, KDMN,            &
+         SNLS1, SNLS2, SNLS3, FACHFE
+#endif
+#endif
     USE W3PARALL, ONLY: INIT_GET_JSEA_ISPROC, INIT_GET_ISEA
 #ifdef W3_TIMINGS
     USE W3PARALL, ONLY: PRINT_MY_TIME
@@ -473,6 +481,9 @@ CONTAINS
     CHARACTER(LEN=40), INTENT(IN) :: PNAMES(NPT)
     LOGICAL, INTENT(IN), OPTIONAL :: FLAGSTIDEIN(4)
     INTEGER                       :: NSEALout, NSEALMout
+#ifdef W3_KOKKOS
+    INTEGER                       :: IERR_K
+#endif
     !/
     !/ ------------------------------------------------------------------- /
     !/ Local parameters
@@ -733,6 +744,114 @@ CONTAINS
     ! 2.a Read model definition file
     !
     CALL W3IOGR ( 'READ', NDS(5), IMOD, FEXT )
+#ifdef W3_KOKKOS
+    !
+    ! 2.a.1 Start the Kokkos runtime and build the ported tables (ww3-gpu,
+    !       kokkos/src/fortran_iface). WW_KOKKOS_INIT is idempotent;
+    !       WW_SNL1_INIT builds the tables of grid IMOD, which W3SRCE
+    !       selects again by IGRID (W3SETG sets IGRID = IMOD).
+    !
+    IERR_K = WW_KOKKOS_INIT ( -1 )
+    IF ( IERR_K /= 0 ) CALL EXTCDE ( 1 )
+    CALL W3KOKKOS_SETUP
+#ifdef W3_NL1
+    ! The Kokkos W3SRCE calls the Kokkos DIA, so it needs these tables too.
+    IF ( KOKKOS_SNL1 .OR. KOKKOS_SRCE ) THEN
+      ! SIG(1:NK), not SIG: W3GDATMD allocates SIG(0:MK+1) and the C dummy is
+      ! assumed-size, so the bare name would pass SIG(0). Not SIG(1) either:
+      ! SIG is a POINTER, and an element of a pointer array cannot be
+      ! sequence-associated with an array dummy (gfortran rejects it).
+      IERR_K = WW_SNL1_INIT ( IMOD, NK, NTH, XFR, DTH, LAM, SNLC1, KDCON,     &
+                              KDMN, SNLS1, SNLS2, SNLS3, FACHFE, SIG(1:NK) )
+      IF ( IERR_K /= 0 ) CALL EXTCDE ( 1 )
+      IF ( KOKKOS_SNL1 ) WRITE (NDSO,'(A)') '  Kokkos DIA (W3SNL1) enabled.'
+    END IF
+#endif
+#ifdef W3_ST4
+    IF ( KOKKOS_SDS4 .OR. KOKKOS_SIN4 .OR. KOKKOS_SPR4 .OR. KOKKOS_SRCE ) THEN
+      CALL W3KOKKOS_ST4_SETUP ( IMOD )
+      IF ( KOKKOS_SDS4 .OR. KOKKOS_SIN4 .OR. KOKKOS_SPR4 )                  &
+           WRITE (NDSO,'(A,3(A,L1))') '  Kokkos ST4 (W3SDS4 W3SIN4 W3SPR4) '// &
+           'enabled:', ' SDS4=', KOKKOS_SDS4, ' SIN4=', KOKKOS_SIN4,     &
+           ' SPR4=', KOKKOS_SPR4
+    END IF
+#endif
+#ifdef W3_ST0
+    IF ( KOKKOS_SPR0 ) THEN
+      CALL W3KOKKOS_ST0_SETUP ( IMOD )
+      WRITE (NDSO,'(A)') '  Kokkos ST0 (W3SPR0) enabled.'
+    END IF
+#endif
+#ifdef W3_ST6
+    IF ( KOKKOS_SWL6 ) THEN
+      CALL W3KOKKOS_SWL_SETUP ( IMOD )
+      WRITE (NDSO,'(A)') '  Kokkos W3SWL6 enabled.'
+    END IF
+#endif
+#ifdef W3_ST1
+    CALL W3KOKKOS_ST1_SETUP ( IMOD )
+    IF ( KOKKOS_SPR1 .OR. KOKKOS_SIN1 .OR. KOKKOS_SDS1 )                    &
+         WRITE (NDSO,'(A,3(A,L1))') '  Kokkos ST1 (W3SPR1 W3SIN1 W3SDS1) '// &
+         'enabled:', ' SPR1=', KOKKOS_SPR1, ' SIN1=', KOKKOS_SIN1,       &
+         ' SDS1=', KOKKOS_SDS1
+#endif
+#ifdef W3_ST2
+    CALL W3KOKKOS_ST2_SETUP ( IMOD )
+    IF ( KOKKOS_SPR2 .OR. KOKKOS_SIN2 .OR. KOKKOS_SDS2 )                    &
+         WRITE (NDSO,'(A,3(A,L1))') '  Kokkos ST2 (W3SPR2 W3SIN2 W3SDS2) '// &
+         'enabled:', ' SPR2=', KOKKOS_SPR2, ' SIN2=', KOKKOS_SIN2,       &
+         ' SDS2=', KOKKOS_SDS2
+#endif
+#ifdef W3_ST3
+    CALL W3KOKKOS_ST3_SETUP ( IMOD )
+    IF ( KOKKOS_SPR3 .OR. KOKKOS_SIN3 .OR. KOKKOS_SDS3 )                    &
+         WRITE (NDSO,'(A,3(A,L1))') '  Kokkos ST3 (W3SPR3 W3SIN3 W3SDS3) '// &
+         'enabled:', ' SPR3=', KOKKOS_SPR3, ' SIN3=', KOKKOS_SIN3,       &
+         ' SDS3=', KOKKOS_SDS3
+#endif
+#if defined(W3_FLX1) || defined(W3_FLX2) || defined(W3_FLX3) || defined(W3_FLX4) || defined(W3_FLX5)
+    ! Does nothing unless WW_KOKKOS_FLXn=1 for the compiled W3_FLXn.
+    CALL W3KOKKOS_FLX_SETUP ( IMOD )
+#endif
+#ifdef W3_ST6
+    CALL W3KOKKOS_ST6_SETUP ( IMOD )
+    IF ( KOKKOS_SPR6 .OR. KOKKOS_SIN6 .OR. KOKKOS_SDS6 )                    &
+         WRITE (NDSO,'(A,3(A,L1))') '  Kokkos ST6 (W3SPR6 W3SIN6 W3SDS6) '// &
+         'enabled:', ' SPR6=', KOKKOS_SPR6, ' SIN6=', KOKKOS_SIN6,       &
+         ' SDS6=', KOKKOS_SDS6
+#endif
+#if defined(W3_ST4) && defined(W3_NL1)
+    IF ( KOKKOS_SRCE ) THEN
+      CALL W3KOKKOS_SRCE_SETUP ( IMOD )
+      IF ( KOKKOS_SRCE ) WRITE (NDSO,'(A)') '  Kokkos W3SRCE (with ST4, '//  &
+           'W3SNL1, W3SLN1, W3SBT1, W3SDB1) enabled.'
+    END IF
+#else
+    ! WW_KOKKOS_ALL=1 leaves W3SRCE on the Fortran here; WW_KOKKOS_SRCE=1 stops.
+    IF ( KOKKOS_SRCE ) THEN
+      IF ( KOKKOS_FLAG('SRCE') == 2 ) THEN
+        KOKKOS_SRCE = .FALSE.
+        ! Stops under WW_KOKKOS_STRICT=1, else counts (PATCH.md section 24).
+        CALL KOKKOS_FALLBACK ( 'SRCE', 'WW_KOKKOS_ALL=1 ASKS FOR IT, BUT '// &
+             'IT NEEDS THE ST4 AND NL1 SWITCHES' )
+      END IF
+    END IF
+    IF ( KOKKOS_SRCE ) THEN
+      WRITE (NDSE,'(A)') '*** WAVEWATCH III ERROR IN W3INIT : '//           &
+           'WW_KOKKOS_SRCE=1 needs the ST4 and NL1 switches'
+      CALL EXTCDE ( 1 )
+    END IF
+#endif
+    !
+    ! 2.a.2 DISTAB's tables were built by the Fortran inside W3IOGR above,
+    !       before Kokkos was started: WW_KOKKOS_DISTAB=1 rebuilds them.
+    !       Then one log line with every part on Kokkos or Fortran.
+    !
+    IF ( KOKKOS_DISTAB ) CALL W3KOKKOS_DISTAB
+    ! Every wiring unit's set-up (W3KOKKOS_UNITSMD, generated by CMake).
+    CALL W3KOKKOS_UNITS_SETUP ( IMOD )
+    CALL W3KOKKOS_REPORT ( NDSO )
+#endif
     IF (GTYPE .eq. UNGTYPE) THEN
       CALL SPATIAL_GRID
       CALL NVECTRI
