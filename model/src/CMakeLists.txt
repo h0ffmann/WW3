@@ -58,7 +58,7 @@ if(WW_KOKKOS)
   # ww_pdlib_expl_block, PATCH.md section 42, additions only);
   # 0.21 added ww_kokkos_local_rank, the node-local rank for device selection
   # and the per-rank thread budget (PATCH.md section 43, additions only).
-  find_package(ww_kokkos 0.23 REQUIRED)
+  find_package(ww_kokkos 0.24 REQUIRED)
   target_link_libraries(ww3_lib PUBLIC ww_kokkos::ww_kokkos)
   if("MPI" IN_LIST switches)
     find_package(MPI REQUIRED COMPONENTS C)

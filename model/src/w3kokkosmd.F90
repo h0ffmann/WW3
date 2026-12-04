@@ -603,6 +603,10 @@ MODULE W3KOKKOSMD
        TYPE(C_PTR), VALUE             :: REF1, IOBPD
        REAL(C_FLOAT), INTENT(IN)      :: IC4(*)
      END SUBROUTINE WW_SRCE_BATCH_ICE_VA
+     INTEGER(C_INT) FUNCTION WW_SRCE_TR1_INIT ( IGRID ) BIND(C, NAME='ww_srce_tr1_init')
+       IMPORT :: C_INT, C_FLOAT
+       INTEGER(C_INT), VALUE :: IGRID
+     END FUNCTION WW_SRCE_TR1_INIT
      INTEGER(C_INT) FUNCTION WW_SRCE_IC4_INIT ( IGRID, METHOD, KI, FC, CN, FMIN, KIBK, SIG0, SIGN ) &
           BIND(C, NAME='ww_srce_ic4_init')
        IMPORT :: C_INT, C_FLOAT
@@ -2005,7 +2009,7 @@ CONTAINS
 #if !defined(W3_FLD1) && !defined(W3_FLX1) && !defined(W3_FLX2) && !defined(W3_FLX3) && !defined(W3_FLX4) && !defined(W3_FLX5)
 #if !defined(W3_IC1) && !defined(W3_IC2) && !defined(W3_IC3) && !defined(W3_IC5) && !defined(W3_IG1) && !defined(W3_IS1) && !defined(W3_IS2)
 #if !defined(W3_NL0) && !defined(W3_NL2) && !defined(W3_NL3) && !defined(W3_NL4) && !defined(W3_NL5) && !defined(W3_NLS) && !defined(W3_NNT)
-#if !defined(W3_PDLIB) && !defined(W3_S) && !defined(W3_T) && !defined(W3_T0) && !defined(W3_T1) && !defined(W3_TR1) && !defined(W3_UOST)
+#if !defined(W3_PDLIB) && !defined(W3_S) && !defined(W3_T) && !defined(W3_T0) && !defined(W3_T1) && !defined(W3_UOST)
 #if !defined(W3_ST0) && !defined(W3_ST1) && !defined(W3_ST2) && !defined(W3_ST3) && !defined(W3_ST6) && !defined(W3_STAB3)
     IPAR(IS_LAB_SWITCH+1)  = 1
 #endif
@@ -2047,6 +2051,11 @@ CONTAINS
 #ifdef W3_IC4
     CALL SRCE_CHECK ( 'WW_SRCE_IC4_INIT', WW_SRCE_IC4_INIT ( IMOD, IC4PARS(1), &
          IC4_KI(:), IC4_FC(:), IC4_CN(:), IC4_FMIN, IC4_KIBK, SIG(0), SIG(NK+1) ) )
+#endif
+#ifdef W3_TR1
+#ifndef W3_PDLIB
+    CALL SRCE_CHECK ( 'WW_SRCE_TR1_INIT (TR1 GRID)', WW_SRCE_TR1_INIT ( IMOD ) )
+#endif
 #endif
     ! The counter of W3KOKKOS_SRCE_STEP's fallbacks, made here so the step
     ! pays one increment and the line at exit shows SRCE=0 when none fell back.
