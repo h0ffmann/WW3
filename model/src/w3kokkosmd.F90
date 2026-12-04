@@ -115,7 +115,7 @@ MODULE W3KOKKOSMD
   !
   !/ ------------------------------------------------------------------- /
   USE, INTRINSIC :: ISO_C_BINDING, ONLY: C_INT, C_FLOAT, C_DOUBLE, C_INT8_T, &
-       C_CHAR, C_NULL_CHAR
+       C_CHAR, C_NULL_CHAR, C_PTR, C_LOC, C_NULL_PTR
   !
   IMPLICIT NONE
   !
@@ -585,6 +585,36 @@ MODULE W3KOKKOSMD
        TYPE(SRCE_REF1_POINT), INTENT(IN) :: REF1(*)
        INTEGER(C_INT8_T), INTENT(IN)    :: IOBPD(*)
      END SUBROUTINE WW_SRCE_BATCH_REF1_VA
+     SUBROUTINE WW_SRCE_BATCH_ICE_VA ( IGRID, IT, INFLAGS24, FLOGRD57,       &
+          FLOGRD58, DTG, VA, NSPEC, NSEALM, NPTS, JSEA, WN1, CG1, PIN,   &
+          PSC, WHITECAP, TAUBBL, TAUICE, SHAVE, REF1, IOBPD, IC4, ICE_FLAGS )                         &
+          BIND(C, NAME='ww_srce_batch_ice_va')
+       IMPORT :: C_INT, C_FLOAT, C_PTR
+       INTEGER(C_INT), VALUE           :: IGRID, IT, INFLAGS24,          &
+                                          FLOGRD57, FLOGRD58, NSPEC,     &
+                                          NSEALM, NPTS, ICE_FLAGS
+       REAL(C_FLOAT),  VALUE           :: DTG
+       REAL(C_FLOAT),  INTENT(INOUT)   :: VA(*)
+       INTEGER(C_INT), INTENT(IN)      :: JSEA(*)
+       REAL(C_FLOAT),  INTENT(IN)      :: WN1(*), CG1(*), PIN(*)
+       REAL(C_FLOAT),  INTENT(INOUT)   :: PSC(*), WHITECAP(*),           &
+                                          TAUBBL(*), TAUICE(*)
+       INTEGER(C_INT), INTENT(OUT)     :: SHAVE(*)
+       TYPE(C_PTR), VALUE             :: REF1, IOBPD
+       REAL(C_FLOAT), INTENT(IN)      :: IC4(*)
+     END SUBROUTINE WW_SRCE_BATCH_ICE_VA
+     INTEGER(C_INT) FUNCTION WW_SRCE_TR1_INIT ( IGRID ) BIND(C, NAME='ww_srce_tr1_init')
+       IMPORT :: C_INT, C_FLOAT
+       INTEGER(C_INT), VALUE :: IGRID
+     END FUNCTION WW_SRCE_TR1_INIT
+     INTEGER(C_INT) FUNCTION WW_SRCE_IC4_INIT ( IGRID, METHOD, KI, FC, CN, FMIN, KIBK, SIG0, SIGN ) &
+          BIND(C, NAME='ww_srce_ic4_init')
+       IMPORT :: C_INT, C_FLOAT
+       INTEGER(C_INT), VALUE :: IGRID, METHOD
+       REAL(C_FLOAT), VALUE :: FMIN, KIBK, SIG0, SIGN
+       REAL(C_FLOAT), INTENT(IN) :: KI(*), FC(*), CN(*)
+     END FUNCTION WW_SRCE_IC4_INIT
+
      !
      INTEGER(C_INT) FUNCTION WW_SRCE_ENABLED ( )                         &
           BIND(C, NAME='ww_srce_enabled')
@@ -1863,6 +1893,9 @@ CONTAINS
          DMIN, DTMAX, DTMIN, FACTI1, FACTI2, FACHFA, FACP, XFLT, XREL,  &
          FHMAX, FFXFM, FFXPM, FFXFA, ICESCALES, IICEDISP, IC_NUMERICS,  &
          IQTPE, FACSD, FTTR
+#ifdef W3_IC4
+    USE W3GDATMD, ONLY: IC4PARS, IC4_KI, IC4_FC, IC4_CN, IC4_FMIN, IC4_KIBK
+#endif
 #ifdef W3_REF1
     USE W3GDATMD, ONLY: SX, SY, REFPARS, GTYPE, FLAGLL
 #endif
@@ -1974,9 +2007,9 @@ CONTAINS
 #if defined(W3_BT1) && defined(W3_DB1) && defined(W3_MLIM) && ( defined(W3_LN1) || defined(W3_LN0) || defined(W3_SEED) )
 #if !defined(W3_BS1) && !defined(W3_BT4) && !defined(W3_BT8) && !defined(W3_BT9) && !defined(W3_DEBUGSRC) && !defined(W3_DEBUGRUN)
 #if !defined(W3_FLD1) && !defined(W3_FLX1) && !defined(W3_FLX2) && !defined(W3_FLX3) && !defined(W3_FLX4) && !defined(W3_FLX5)
-#if !defined(W3_IC1) && !defined(W3_IC2) && !defined(W3_IC3) && !defined(W3_IC4) && !defined(W3_IC5) && !defined(W3_IG1) && !defined(W3_IS1) && !defined(W3_IS2)
+#if !defined(W3_IC1) && !defined(W3_IC2) && !defined(W3_IC3) && !defined(W3_IC5) && !defined(W3_IG1) && !defined(W3_IS1) && !defined(W3_IS2)
 #if !defined(W3_NL0) && !defined(W3_NL2) && !defined(W3_NL3) && !defined(W3_NL4) && !defined(W3_NL5) && !defined(W3_NLS) && !defined(W3_NNT)
-#if !defined(W3_PDLIB) && !defined(W3_S) && !defined(W3_T) && !defined(W3_T0) && !defined(W3_T1) && !defined(W3_TR1) && !defined(W3_UOST)
+#if !defined(W3_PDLIB) && !defined(W3_S) && !defined(W3_T) && !defined(W3_T0) && !defined(W3_T1) && !defined(W3_UOST)
 #if !defined(W3_ST0) && !defined(W3_ST1) && !defined(W3_ST2) && !defined(W3_ST3) && !defined(W3_ST6) && !defined(W3_STAB3)
     IPAR(IS_LAB_SWITCH+1)  = 1
 #endif
@@ -2014,6 +2047,15 @@ CONTAINS
     IREF1(REF1_I_FLAGLL+1) = MERGE(1,0,FLAGLL)
     CALL SRCE_CHECK ( 'WW_SRCE_REF1_INIT', WW_SRCE_REF1_INIT ( IMOD,  &
          RREF1, REF1_NRPAR, IREF1, REF1_NIPAR, SIG(0:NK+1) ) )
+#endif
+#ifdef W3_IC4
+    CALL SRCE_CHECK ( 'WW_SRCE_IC4_INIT', WW_SRCE_IC4_INIT ( IMOD, IC4PARS(1), &
+         IC4_KI(:), IC4_FC(:), IC4_CN(:), IC4_FMIN, IC4_KIBK, SIG(0), SIG(NK+1) ) )
+#endif
+#ifdef W3_TR1
+#ifndef W3_PDLIB
+    CALL SRCE_CHECK ( 'WW_SRCE_TR1_INIT (TR1 GRID)', WW_SRCE_TR1_INIT ( IMOD ) )
+#endif
 #endif
     ! The counter of W3KOKKOS_SRCE_STEP's fallbacks, made here so the step
     ! pays one increment and the line at exit shows SRCE=0 when none fell back.
@@ -2214,6 +2256,11 @@ CONTAINS
          CHARN, TWS, PHIOC, WHITECAP, PHIBBL, TAUBBL, TAUICE, PHICE,    &
          TAUOCX, TAUOCY, WNMEAN
     USE W3IDATMD, ONLY: INFLAGS2
+#ifdef W3_IC4
+    USE W3IDATMD, ONLY: ICEP1, ICEP2, ICEP3, ICEP4, ICEP5, MUDD, MUDT
+    USE W3SERVMD, ONLY: EXTCDE
+    USE W3ODATMD, ONLY: NDSE
+#endif
     USE W3ODATMD, ONLY: FLOGRD
     USE W3PARALL, ONLY: INIT_GET_ISEA
     IMPLICIT NONE
@@ -2224,8 +2271,13 @@ CONTAINS
          BCG1(:,:), BPIN(:,:), BPSC(:,:), BWC(:,:), BTB(:,:), BTI(:,:)
     INTEGER(C_INT), ALLOCATABLE, SAVE :: BSH(:), BJSEA(:)
 #ifdef W3_REF1
-    TYPE(SRCE_REF1_POINT), ALLOCATABLE, SAVE :: BREF1(:)
-    INTEGER(C_INT8_T), ALLOCATABLE, SAVE   :: BIOBPD(:,:)
+    TYPE(SRCE_REF1_POINT), ALLOCATABLE, SAVE, TARGET :: BREF1(:)
+    INTEGER(C_INT8_T), ALLOCATABLE, SAVE, TARGET :: BIOBPD(:,:)
+#endif
+#ifdef W3_IC4
+    REAL(C_FLOAT), ALLOCATABLE, SAVE :: BIC4(:,:)
+    INTEGER(C_INT) :: ICE_FLAGS, J
+    TYPE(C_PTR) :: REF1_PTR, IOBPD_PTR
 #endif
     INTEGER                 :: JSEA, ISEA, IX, IY, IP, NPTS
     INTEGER(C_INT)          :: IERR
@@ -2249,6 +2301,16 @@ CONTAINS
       END IF
     END IF
     IF ( .NOT. ALLOCATED(BREF1) ) ALLOCATE ( BREF1(NSEAL), BIOBPD(NTH,NSEAL) )
+#endif
+#ifdef W3_IC4
+    IF ( ALLOCATED(BIC4) ) THEN
+      IF ( SIZE(BIC4,2) < NSEAL ) DEALLOCATE ( BIC4 )
+    END IF
+    IF ( .NOT. ALLOCATED(BIC4) ) ALLOCATE ( BIC4(7,MAX(1,NSEAL)) )
+    ICE_FLAGS = 0
+    DO J = 0, 4
+      IF ( INFLAGS2(J-7) ) ICE_FLAGS = IBSET(ICE_FLAGS,J)
+    END DO
 #endif
     NPTS = 0
     DO JSEA = 1, NSEAL
@@ -2296,6 +2358,18 @@ CONTAINS
 #ifdef W3_REF1
         CALL PACK_SRCE_REF1 ( ISEA, IX, IY, BREF1(IP), BIOBPD(:,IP) )
 #endif
+#ifdef W3_IC4
+        BIC4(:,IP) = 0.
+        IF ( ICE(ISEA) .GT. 0. ) THEN
+          IF ( INFLAGS2(-7) ) BIC4(1,IP) = ICEP1(IX,IY)
+          IF ( INFLAGS2(-6) ) BIC4(2,IP) = ICEP2(IX,IY)
+          IF ( INFLAGS2(-5) ) BIC4(3,IP) = ICEP3(IX,IY)
+          IF ( INFLAGS2(-4) ) BIC4(4,IP) = ICEP4(IX,IY)
+          IF ( INFLAGS2(-3) ) BIC4(5,IP) = ICEP5(IX,IY)
+          IF ( INFLAGS2(-2) ) BIC4(6,IP) = MUDD(IX,IY)
+          IF ( INFLAGS2(-1) ) BIC4(7,IP) = MUDT(IX,IY)
+        END IF
+#endif
         BSH(IP) = 0
       ELSE
         UST   (ISEA) = UNDEF
@@ -2305,7 +2379,22 @@ CONTAINS
       END IF
     END DO
     !
+#ifdef W3_IC4
+    REF1_PTR = C_NULL_PTR
+    IOBPD_PTR = C_NULL_PTR
 #ifdef W3_REF1
+    IF ( NPTS .GT. 0 ) THEN
+      REF1_PTR = C_LOC(BREF1(1))
+      IOBPD_PTR = C_LOC(BIOBPD(1,1))
+    END IF
+#endif
+    CALL WW_SRCE_BATCH_ICE_VA ( IGRID, IT,                                   &
+         MERGE(1_C_INT, 0_C_INT, INFLAGS2(4)),                          &
+         MERGE(1_C_INT, 0_C_INT, FLOGRD(5,7)),                          &
+         MERGE(1_C_INT, 0_C_INT, FLOGRD(5,8)), DTG, VA, SIZE(VA,1),     &
+         UBOUND(VA,2), NPTS, BJSEA, BWN1, BCG1, BPIN, BPSC, BWC, BTB,   &
+         BTI, BSH, REF1_PTR, IOBPD_PTR, BIC4, ICE_FLAGS )
+#elif defined(W3_REF1)
     CALL WW_SRCE_BATCH_REF1_VA ( IGRID, IT,                                   &
          MERGE(1_C_INT, 0_C_INT, INFLAGS2(4)),                          &
          MERGE(1_C_INT, 0_C_INT, FLOGRD(5,7)),                          &
@@ -2321,6 +2410,12 @@ CONTAINS
          BTI, BSH )
 #endif
     IERR = WW_SRCE_LAST_ERROR()
+#ifdef W3_IC4
+    IF ( IERR .EQ. 201 ) THEN
+      WRITE (NDSE,'(A)') 'W3SIC4: ICE PARAMETERS REQUIRED BUT NOT SELECTED'
+      CALL EXTCDE ( 201 )
+    END IF
+#endif
     CALL SRCE_CHECK ( 'W3SRCE (batched)', IERR )
     !
     DO IP = 1, NPTS
