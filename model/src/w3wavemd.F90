@@ -2018,7 +2018,18 @@ CONTAINS
                 CALL ALL_VA_INTEGRAL_PRINT(IMOD, "Before Block implicit", 1)
 #endif
 #ifdef W3_PDLIB
+#ifdef W3_KOKKOS
+                ! ww3-gpu: the block implicit solver on Kokkos behind WW_KOKKOS_PDLIB
+                ! (w3kokkos_pdlibmd.F90, PATCH.md section 39); its MPI calls are the
+                ! Fortran's, run by that module's hooks in the solver's order.
+                IF (KOKKOS_PDLIB) THEN
+                  CALL W3KOKKOS_PDLIB_JGS ( IMOD, FACX, FACX, DTG, VGX, VGY, UGDTUPDATE )
+                ELSE
+#endif
                 CALL PDLIB_W3XYPUG_BLOCK_IMPLICIT(IMOD, FACX, FACX, DTG, VGX, VGY, UGDTUPDATE )
+#ifdef W3_KOKKOS
+                END IF
+#endif
 #endif
 #ifdef W3_PDLIB
               ELSE IF(FSTOTALEXP .and. (IT .ne. 0)) THEN
