@@ -61,8 +61,9 @@ if(WW_KOKKOS)
   # 0.22 added ww_ic4_point (W3SIC4, PATCH.md section 44);
   # 0.23 added IC4 in the resident W3SRCE batch (PATCH.md section 46);
   # 0.24 added TR1 in the resident W3SRCE batch (PATCH.md section 47);
-  # 0.25 added ww_ulev_va (W3ULEV on the resident VA, PATCH.md section 48).
-  find_package(ww_kokkos 0.25 REQUIRED)
+  # 0.25 added ww_ulev_va (W3ULEV on the resident VA, PATCH.md section 48);
+  # 0.26 added BT4, IC1, and IS1 in the resident W3SRCE batch (PATCH.md section 49).
+  find_package(ww_kokkos 0.26 REQUIRED)
   target_link_libraries(ww3_lib PUBLIC ww_kokkos::ww_kokkos)
   if("MPI" IN_LIST switches)
     find_package(MPI REQUIRED COMPONENTS C)

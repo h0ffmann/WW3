@@ -614,6 +614,43 @@ MODULE W3KOKKOSMD
        REAL(C_FLOAT), VALUE :: FMIN, KIBK, SIG0, SIGN
        REAL(C_FLOAT), INTENT(IN) :: KI(*), FC(*), CN(*)
      END FUNCTION WW_SRCE_IC4_INIT
+     INTEGER(C_INT) FUNCTION WW_SRCE_BT4_INIT ( IGRID, SBTCX, DELAB, FWTABLE ) &
+          BIND(C, NAME='ww_srce_bt4_init')
+       IMPORT :: C_INT, C_FLOAT
+       INTEGER(C_INT), VALUE :: IGRID
+       REAL(C_FLOAT), VALUE :: DELAB
+       REAL(C_FLOAT), INTENT(IN) :: SBTCX(*), FWTABLE(*)
+     END FUNCTION WW_SRCE_BT4_INIT
+     INTEGER(C_INT) FUNCTION WW_SRCE_IC1_INIT ( IGRID ) &
+          BIND(C, NAME='ww_srce_ic1_init')
+       IMPORT :: C_INT
+       INTEGER(C_INT), VALUE :: IGRID
+     END FUNCTION WW_SRCE_IC1_INIT
+     INTEGER(C_INT) FUNCTION WW_SRCE_IS1_INIT ( IGRID, IS1C1, IS1C2 ) &
+          BIND(C, NAME='ww_srce_is1_init')
+       IMPORT :: C_INT, C_FLOAT
+       INTEGER(C_INT), VALUE :: IGRID
+       REAL(C_FLOAT), VALUE :: IS1C1, IS1C2
+     END FUNCTION WW_SRCE_IS1_INIT
+     SUBROUTINE WW_SRCE_BATCH_EXT_VA ( IGRID, IT, INFLAGS24, FLOGRD57,       &
+          FLOGRD58, DTG, VA, NSPEC, NSEALM, NPTS, JSEA, WN1, CG1, PIN,       &
+          PSC, WHITECAP, TAUBBL, TAUICE, SHAVE, REF1, IOBPD, IC4, ICE_FLAGS, &
+          BT4_IN, BEDFORM, IC1_IN, IC1_INFLAG )                              &
+          BIND(C, NAME='ww_srce_batch_ext_va')
+       IMPORT :: C_INT, C_FLOAT, C_PTR
+       INTEGER(C_INT), VALUE           :: IGRID, IT, INFLAGS24,              &
+                                          FLOGRD57, FLOGRD58, NSPEC,         &
+                                          NSEALM, NPTS, ICE_FLAGS, IC1_INFLAG
+       REAL(C_FLOAT),  VALUE           :: DTG
+       REAL(C_FLOAT),  INTENT(INOUT)   :: VA(*)
+       INTEGER(C_INT), INTENT(IN)      :: JSEA(*)
+       REAL(C_FLOAT),  INTENT(IN)      :: WN1(*), CG1(*), PIN(*)
+       REAL(C_FLOAT),  INTENT(INOUT)   :: PSC(*), WHITECAP(*),               &
+                                          TAUBBL(*), TAUICE(*)
+       INTEGER(C_INT), INTENT(OUT)     :: SHAVE(*)
+       TYPE(C_PTR), VALUE              :: REF1, IOBPD, IC4, BT4_IN, BEDFORM, &
+                                          IC1_IN
+     END SUBROUTINE WW_SRCE_BATCH_EXT_VA
 
      !
      INTEGER(C_INT) FUNCTION WW_SRCE_ENABLED ( )                         &
@@ -1896,6 +1933,13 @@ CONTAINS
 #ifdef W3_IC4
     USE W3GDATMD, ONLY: IC4PARS, IC4_KI, IC4_FC, IC4_CN, IC4_FMIN, IC4_KIBK
 #endif
+#ifdef W3_BT4
+    USE CONSTANTS, ONLY: DELAB, FWTABLE
+    USE W3GDATMD, ONLY: SBTCX
+#endif
+#ifdef W3_IS1
+    USE W3GDATMD, ONLY: IS1C1, IS1C2
+#endif
 #ifdef W3_REF1
     USE W3GDATMD, ONLY: SX, SY, REFPARS, GTYPE, FLAGLL
 #endif
@@ -2004,10 +2048,10 @@ CONTAINS
     ! caller's), none of the other switches W3SRCE, W3SLN1, W3SBT1, W3SDB1,
     ! W3FLD2 branch on (W3_OMPG changes no arithmetic and is allowed). FLD1 is
     ! not translated.
-#if defined(W3_BT1) && defined(W3_DB1) && defined(W3_MLIM) && ( defined(W3_LN1) || defined(W3_LN0) || defined(W3_SEED) )
-#if !defined(W3_BS1) && !defined(W3_BT4) && !defined(W3_BT8) && !defined(W3_BT9) && !defined(W3_DEBUGSRC) && !defined(W3_DEBUGRUN)
+#if ( defined(W3_BT1) || defined(W3_BT4) ) && defined(W3_DB1) && defined(W3_MLIM) && ( defined(W3_LN1) || defined(W3_LN0) || defined(W3_SEED) )
+#if !defined(W3_BS1) && !defined(W3_BT8) && !defined(W3_BT9) && !defined(W3_DEBUGSRC) && !defined(W3_DEBUGRUN)
 #if !defined(W3_FLD1) && !defined(W3_FLX1) && !defined(W3_FLX2) && !defined(W3_FLX3) && !defined(W3_FLX4) && !defined(W3_FLX5)
-#if !defined(W3_IC1) && !defined(W3_IC2) && !defined(W3_IC3) && !defined(W3_IC5) && !defined(W3_IG1) && !defined(W3_IS1) && !defined(W3_IS2)
+#if !defined(W3_IC2) && !defined(W3_IC3) && !defined(W3_IC5) && !defined(W3_IG1) && !defined(W3_IS2)
 #if !defined(W3_NL0) && !defined(W3_NL2) && !defined(W3_NL3) && !defined(W3_NL4) && !defined(W3_NL5) && !defined(W3_NLS) && !defined(W3_NNT)
 #if !defined(W3_PDLIB) && !defined(W3_S) && !defined(W3_T) && !defined(W3_T0) && !defined(W3_T1) && !defined(W3_UOST)
 #if !defined(W3_ST0) && !defined(W3_ST1) && !defined(W3_ST2) && !defined(W3_ST3) && !defined(W3_ST6) && !defined(W3_STAB3)
@@ -2056,6 +2100,17 @@ CONTAINS
 #ifndef W3_PDLIB
     CALL SRCE_CHECK ( 'WW_SRCE_TR1_INIT (TR1 GRID)', WW_SRCE_TR1_INIT ( IMOD ) )
 #endif
+#endif
+#ifdef W3_BT4
+    CALL SRCE_CHECK ( 'WW_SRCE_BT4_INIT', WW_SRCE_BT4_INIT ( IMOD, SBTCX, &
+         DELAB, FWTABLE(0:) ) )
+#endif
+#ifdef W3_IC1
+    CALL SRCE_CHECK ( 'WW_SRCE_IC1_INIT', WW_SRCE_IC1_INIT ( IMOD ) )
+#endif
+#ifdef W3_IS1
+    CALL SRCE_CHECK ( 'WW_SRCE_IS1_INIT', WW_SRCE_IS1_INIT ( IMOD, IS1C1, &
+         IS1C2 ) )
 #endif
     ! The counter of W3KOKKOS_SRCE_STEP's fallbacks, made here so the step
     ! pays one increment and the line at exit shows SRCE=0 when none fell back.
@@ -2256,8 +2311,16 @@ CONTAINS
          CHARN, TWS, PHIOC, WHITECAP, PHIBBL, TAUBBL, TAUICE, PHICE,    &
          TAUOCX, TAUOCY, WNMEAN
     USE W3IDATMD, ONLY: INFLAGS2
+#ifdef W3_BT4
+    USE W3GDATMD, ONLY: SED_D50, SED_PSIC
+    USE W3ADATMD, ONLY: BEDFORMS
+#endif
 #ifdef W3_IC4
     USE W3IDATMD, ONLY: ICEP1, ICEP2, ICEP3, ICEP4, ICEP5, MUDD, MUDT
+    USE W3SERVMD, ONLY: EXTCDE
+    USE W3ODATMD, ONLY: NDSE
+#elif defined(W3_IC1)
+    USE W3IDATMD, ONLY: ICEP1
     USE W3SERVMD, ONLY: EXTCDE
     USE W3ODATMD, ONLY: NDSE
 #endif
@@ -2275,9 +2338,18 @@ CONTAINS
     INTEGER(C_INT8_T), ALLOCATABLE, SAVE, TARGET :: BIOBPD(:,:)
 #endif
 #ifdef W3_IC4
-    REAL(C_FLOAT), ALLOCATABLE, SAVE :: BIC4(:,:)
-    INTEGER(C_INT) :: ICE_FLAGS, J
-    TYPE(C_PTR) :: REF1_PTR, IOBPD_PTR
+    REAL(C_FLOAT), ALLOCATABLE, SAVE, TARGET :: BIC4(:,:)
+    INTEGER(C_INT) :: J
+#endif
+#ifdef W3_BT4
+    REAL(C_FLOAT), ALLOCATABLE, SAVE, TARGET :: BBT4(:,:), BBEDF(:,:)
+#endif
+#ifdef W3_IC1
+    REAL(C_FLOAT), ALLOCATABLE, SAVE, TARGET :: BIC1(:)
+#endif
+#if defined(W3_IC4) || defined(W3_BT4) || defined(W3_IC1)
+    INTEGER(C_INT) :: ICE_FLAGS, IC1_INFLAG
+    TYPE(C_PTR) :: REF1_PTR, IOBPD_PTR, IC4_PTR, BT4_PTR, BEDF_PTR, IC1_PTR
 #endif
     INTEGER                 :: JSEA, ISEA, IX, IY, IP, NPTS
     INTEGER(C_INT)          :: IERR
@@ -2311,6 +2383,18 @@ CONTAINS
     DO J = 0, 4
       IF ( INFLAGS2(J-7) ) ICE_FLAGS = IBSET(ICE_FLAGS,J)
     END DO
+#endif
+#ifdef W3_BT4
+    IF ( ALLOCATED(BBT4) ) THEN
+      IF ( SIZE(BBT4,2) < NSEAL ) DEALLOCATE ( BBT4, BBEDF )
+    END IF
+    IF ( .NOT. ALLOCATED(BBT4) ) ALLOCATE ( BBT4(2,MAX(1,NSEAL)), BBEDF(3,MAX(1,NSEAL)) )
+#endif
+#ifdef W3_IC1
+    IF ( ALLOCATED(BIC1) ) THEN
+      IF ( SIZE(BIC1) < NSEAL ) DEALLOCATE ( BIC1 )
+    END IF
+    IF ( .NOT. ALLOCATED(BIC1) ) ALLOCATE ( BIC1(MAX(1,NSEAL)) )
 #endif
     NPTS = 0
     DO JSEA = 1, NSEAL
@@ -2370,6 +2454,15 @@ CONTAINS
           IF ( INFLAGS2(-1) ) BIC4(7,IP) = MUDT(IX,IY)
         END IF
 #endif
+#ifdef W3_BT4
+        BBT4(1,IP) = SED_D50(ISEA)
+        BBT4(2,IP) = SED_PSIC(ISEA)
+        BBEDF(:,IP) = BEDFORMS(JSEA,1:3)
+#endif
+#ifdef W3_IC1
+        BIC1(IP) = 0.
+        IF ( ICE(ISEA) .GT. 0. .AND. INFLAGS2(-7) ) BIC1(IP) = ICEP1(IX,IY)
+#endif
         BSH(IP) = 0
       ELSE
         UST   (ISEA) = UNDEF
@@ -2379,21 +2472,40 @@ CONTAINS
       END IF
     END DO
     !
-#ifdef W3_IC4
+#if defined(W3_IC4) || defined(W3_BT4) || defined(W3_IC1)
     REF1_PTR = C_NULL_PTR
     IOBPD_PTR = C_NULL_PTR
-#ifdef W3_REF1
+    IC4_PTR = C_NULL_PTR
+    BT4_PTR = C_NULL_PTR
+    BEDF_PTR = C_NULL_PTR
+    IC1_PTR = C_NULL_PTR
+#ifndef W3_IC4
+    ICE_FLAGS = 0
+#endif
+    IC1_INFLAG = MERGE(1_C_INT, 0_C_INT, INFLAGS2(-7))
     IF ( NPTS .GT. 0 ) THEN
+#ifdef W3_REF1
       REF1_PTR = C_LOC(BREF1(1))
       IOBPD_PTR = C_LOC(BIOBPD(1,1))
-    END IF
 #endif
-    CALL WW_SRCE_BATCH_ICE_VA ( IGRID, IT,                                   &
-         MERGE(1_C_INT, 0_C_INT, INFLAGS2(4)),                          &
-         MERGE(1_C_INT, 0_C_INT, FLOGRD(5,7)),                          &
-         MERGE(1_C_INT, 0_C_INT, FLOGRD(5,8)), DTG, VA, SIZE(VA,1),     &
-         UBOUND(VA,2), NPTS, BJSEA, BWN1, BCG1, BPIN, BPSC, BWC, BTB,   &
-         BTI, BSH, REF1_PTR, IOBPD_PTR, BIC4, ICE_FLAGS )
+#ifdef W3_IC4
+      IC4_PTR = C_LOC(BIC4(1,1))
+#endif
+#ifdef W3_BT4
+      BT4_PTR = C_LOC(BBT4(1,1))
+      BEDF_PTR = C_LOC(BBEDF(1,1))
+#endif
+#ifdef W3_IC1
+      IC1_PTR = C_LOC(BIC1(1))
+#endif
+    END IF
+    CALL WW_SRCE_BATCH_EXT_VA ( IGRID, IT,                               &
+         MERGE(1_C_INT, 0_C_INT, INFLAGS2(4)),                           &
+         MERGE(1_C_INT, 0_C_INT, FLOGRD(5,7)),                           &
+         MERGE(1_C_INT, 0_C_INT, FLOGRD(5,8)), DTG, VA, SIZE(VA,1),      &
+         UBOUND(VA,2), NPTS, BJSEA, BWN1, BCG1, BPIN, BPSC, BWC, BTB,    &
+         BTI, BSH, REF1_PTR, IOBPD_PTR, IC4_PTR, ICE_FLAGS, BT4_PTR,     &
+         BEDF_PTR, IC1_PTR, IC1_INFLAG )
 #elif defined(W3_REF1)
     CALL WW_SRCE_BATCH_REF1_VA ( IGRID, IT,                                   &
          MERGE(1_C_INT, 0_C_INT, INFLAGS2(4)),                          &
@@ -2414,6 +2526,12 @@ CONTAINS
     IF ( IERR .EQ. 201 ) THEN
       WRITE (NDSE,'(A)') 'W3SIC4: ICE PARAMETERS REQUIRED BUT NOT SELECTED'
       CALL EXTCDE ( 201 )
+    END IF
+#endif
+#ifdef W3_IC1
+    IF ( IERR .EQ. 2 ) THEN
+      WRITE (NDSE,'(A)') 'W3SIC1: ICE PARAMETER 1 REQUIRED BUT NOT SELECTED'
+      CALL EXTCDE ( 2 )
     END IF
 #endif
     CALL SRCE_CHECK ( 'W3SRCE (batched)', IERR )
@@ -2448,6 +2566,9 @@ CONTAINS
       WHITECAP(JSEA,1:4) = BWC(:,IP)
       TAUBBL(JSEA,1:2)   = BTB(:,IP)
       TAUICE(JSEA,1:2)   = BTI(:,IP)
+#ifdef W3_BT4
+      BEDFORMS(JSEA,1:3) = BBEDF(:,IP)
+#endif
     END DO
   END SUBROUTINE W3KOKKOS_SRCE_BATCH
 #endif
