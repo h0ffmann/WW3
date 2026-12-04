@@ -67,7 +67,7 @@ CONTAINS
   !/ ------------------------------------------------------------------- /
   !> Call in place of W3KOKKOS_VA_HOST_READ right before CALL W3IOPE ( VA )
   !> under W3_SHRD, or right before MPI_STARTALL of the IRQPO1 requests of
-  !> W3MPIP in `ww3_multi` under W3_MPI (PATCH.md section 37, MPI unit M7):
+  !> W3MPIP in `ww3_multi` under W3_MPI (PATCH.md section 38, MPI unit M7):
   !> the columns of VA that need be current on the host. Refused inside an
   !> OpenMP parallel region, as every VA sync.
   !> Under W3_SHRD the list is the IS(J) of W3IOPE itself

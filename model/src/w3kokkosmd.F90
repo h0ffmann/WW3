@@ -111,7 +111,8 @@ MODULE W3KOKKOSMD
   !          point pays that cost once per sea point. Phase 2 removes it.
   !
   !/ ------------------------------------------------------------------- /
-  USE, INTRINSIC :: ISO_C_BINDING, ONLY: C_INT, C_FLOAT, C_CHAR, C_NULL_CHAR
+  USE, INTRINSIC :: ISO_C_BINDING, ONLY: C_INT, C_FLOAT, C_DOUBLE, C_INT8_T, &
+       C_CHAR, C_NULL_CHAR
   !
   IMPLICIT NONE
   !
@@ -247,6 +248,10 @@ MODULE W3KOKKOSMD
        IS_IQTPE = 3, IS_IICEDISP = 4, IS_IC_NUMERICS = 5, IS_FDONLY = 6, &
        IS_LAB_SWITCH = 7, IS_LN1 = 8, IS_SEED = 9, IS_FLD2 = 10,        &
        IS_TAIL_ID = 11, NISPAR = 12
+  INTEGER, PARAMETER :: REF1_R_SX = 0, REF1_R_SY = 1, REF1_R_REFPARS = 2, &
+       REF1_NRPAR = 12
+  INTEGER, PARAMETER :: REF1_I_NK = 0, REF1_I_NTH = 1, REF1_I_NSPEC = 2, &
+       REF1_I_GTYPE = 3, REF1_I_FLAGLL = 4, REF1_NIPAR = 5
   !/
   !/ WW_SRCE_BATCH packet rows, 0-based as WwSrceBatchIn and WwSrceBatchScal
   !/ in ww_kokkos_c.hpp: PIN(SRCEB_I_X+1, IP), PSC(SRCEB_S_X+1, IP).
@@ -442,6 +447,13 @@ MODULE W3KOKKOSMD
                                           ECOS(*), ESIN(*)
        INTEGER(C_INT), INTENT(IN)      :: IPAR(*), MAPWN(*)
      END FUNCTION WW_SRCE_INIT
+     INTEGER(C_INT) FUNCTION WW_SRCE_REF1_INIT ( IGRID, RPAR, NR, IPAR, NI, SIG ) &
+          BIND(C, NAME='ww_srce_ref1_init')
+       IMPORT :: C_INT, C_FLOAT
+       INTEGER(C_INT), VALUE           :: IGRID, NR, NI
+       REAL(C_FLOAT), INTENT(IN)       :: RPAR(*), SIG(*)
+       INTEGER(C_INT), INTENT(IN)      :: IPAR(*)
+     END FUNCTION WW_SRCE_REF1_INIT
      !
      !> W3SRCE(srce_direct, ...) for one point, the arguments the lab switch
      !> reads. SHAVE crosses as INTEGER 0/1. Status in WW_SRCE_LAST_ERROR().
@@ -466,6 +478,35 @@ MODULE W3KOKKOSMD
                                           TAUOCX, TAUOCY, WNMEAN, FPI
        INTEGER(C_INT), INTENT(INOUT)   :: SHAVE
      END SUBROUTINE WW_SRCE
+     !
+     !> W3SRCE(srce_direct, ...) for one point with its W3SREF inputs.
+     SUBROUTINE WW_SRCE_REF1 ( IGRID, IT, INFLAGS24, FLOGRD57, FLOGRD58, &
+          SPEC, WN1, CG1, D_INP, U10ABS, U10DIR, AS, ICE, DTG, DAIR,     &
+          COEF, USTAR, USTDIR, TAUWX, TAUWY, DTDYN, FCUT, TAUOX, TAUOY,  &
+          TAUWIX, TAUWIY, TAUWNX, TAUWNY, PHIAW, CHARN, TWS, PHIOC,      &
+          WHITECAP, PHIBBL, TAUBBL, TAUICE, PHICE, TAUOCX, TAUOCY,       &
+          WNMEAN, FPI, SHAVE, REFLC, REFLD, CLATS, HPFAC, HQFAC, SI,    &
+          IOBP, IOBPD, TRNX, TRNY, BERG ) BIND(C, NAME='ww_srce_ref1')
+       IMPORT :: C_INT, C_FLOAT, C_DOUBLE, C_INT8_T
+       INTEGER(C_INT), VALUE           :: IGRID, IT, INFLAGS24,          &
+                                          FLOGRD57, FLOGRD58
+       REAL(C_FLOAT),  VALUE           :: D_INP, U10ABS, U10DIR, AS,     &
+                                          ICE, DTG, DAIR, COEF
+       REAL(C_FLOAT),  INTENT(IN)      :: WN1(*), CG1(*)
+       REAL(C_FLOAT),  INTENT(INOUT)   :: SPEC(*), USTAR, USTDIR, TAUWX, &
+                                          TAUWY, DTDYN, FCUT, TAUOX,     &
+                                          TAUOY, TAUWIX, TAUWIY, TAUWNX, &
+                                          TAUWNY, PHIAW, CHARN, TWS,     &
+                                          PHIOC, WHITECAP(*), PHIBBL,    &
+                                          TAUBBL(*), TAUICE(*), PHICE,   &
+                                          TAUOCX, TAUOCY, WNMEAN, FPI
+       INTEGER(C_INT), INTENT(INOUT)   :: SHAVE
+       REAL(C_FLOAT), INTENT(IN)       :: REFLC(*), CLATS, HPFAC, HQFAC, &
+                                          TRNX, TRNY, BERG
+       INTEGER(C_INT), INTENT(IN)      :: REFLD(*), IOBP
+       REAL(C_DOUBLE), VALUE           :: SI
+       INTEGER(C_INT8_T), INTENT(IN)   :: IOBPD(*)
+     END SUBROUTINE WW_SRCE_REF1
      !
      !> W3SRCE(srce_direct, ...) for NPTS points packed column by column
      !> (W3KOKKOS_SRCE_BATCH): SPEC(NSPEC,NPTS), WN1, CG1 (NK,NPTS),
@@ -1782,6 +1823,9 @@ CONTAINS
          DMIN, DTMAX, DTMIN, FACTI1, FACTI2, FACHFA, FACP, XFLT, XREL,  &
          FHMAX, FFXFM, FFXPM, FFXFA, ICESCALES, IICEDISP, IC_NUMERICS,  &
          IQTPE, FACSD, FTTR
+#ifdef W3_REF1
+    USE W3GDATMD, ONLY: SX, SY, REFPARS, GTYPE, FLAGLL
+#endif
 #ifdef W3_FLD2
     USE W3GDATMD, ONLY: FLDALPHA, TAIL_ID, TAIL_LEV, TAIL_TRAN1, TAIL_TRAN2
 #endif
@@ -1800,6 +1844,10 @@ CONTAINS
     INTEGER, INTENT(IN)     :: IMOD
     REAL(C_FLOAT)           :: RPAR(NRSPAR)
     INTEGER(C_INT)          :: IPAR(NISPAR)
+#ifdef W3_REF1
+    REAL(C_FLOAT)           :: RREF1(REF1_NRPAR)
+    INTEGER(C_INT)          :: IREF1(REF1_NIPAR)
+#endif
     INTEGER                 :: J
 #ifdef W3_FLD2
     ! W3FLD2's INFLD copies the tail parameters of the grid current at the
@@ -1888,7 +1936,7 @@ CONTAINS
 #if !defined(W3_FLD1) && !defined(W3_FLX1) && !defined(W3_FLX2) && !defined(W3_FLX3) && !defined(W3_FLX4) && !defined(W3_FLX5)
 #if !defined(W3_IC1) && !defined(W3_IC2) && !defined(W3_IC3) && !defined(W3_IC4) && !defined(W3_IC5) && !defined(W3_IG1) && !defined(W3_IS1) && !defined(W3_IS2)
 #if !defined(W3_NL0) && !defined(W3_NL2) && !defined(W3_NL3) && !defined(W3_NL4) && !defined(W3_NL5) && !defined(W3_NLS) && !defined(W3_NNT)
-#if !defined(W3_PDLIB) && !defined(W3_REF1) && !defined(W3_S) && !defined(W3_T) && !defined(W3_T0) && !defined(W3_T1) && !defined(W3_TR1) && !defined(W3_UOST)
+#if !defined(W3_PDLIB) && !defined(W3_S) && !defined(W3_T) && !defined(W3_T0) && !defined(W3_T1) && !defined(W3_TR1) && !defined(W3_UOST)
 #if !defined(W3_ST0) && !defined(W3_ST1) && !defined(W3_ST2) && !defined(W3_ST3) && !defined(W3_ST6) && !defined(W3_STAB3)
     IPAR(IS_LAB_SWITCH+1)  = 1
 #endif
@@ -1913,6 +1961,20 @@ CONTAINS
     CALL SRCE_CHECK ( 'WW_SRCE_INIT', WW_SRCE_INIT ( IMOD, RPAR, NRSPAR, &
          IPAR, NISPAR, SIG(1:NK), DDEN(1:NK), ECOS(1:NSPEC),             &
          ESIN(1:NSPEC), MAPWN(1:NSPEC) ) )
+#ifdef W3_REF1
+    RREF1 = 0.
+    IREF1 = 0
+    RREF1(REF1_R_SX+1) = SX
+    RREF1(REF1_R_SY+1) = SY
+    RREF1(REF1_R_REFPARS+1:REF1_R_REFPARS+10) = REFPARS(1:10)
+    IREF1(REF1_I_NK+1) = NK
+    IREF1(REF1_I_NTH+1) = NTH
+    IREF1(REF1_I_NSPEC+1) = NSPEC
+    IREF1(REF1_I_GTYPE+1) = GTYPE
+    IREF1(REF1_I_FLAGLL+1) = MERGE(1,0,FLAGLL)
+    CALL SRCE_CHECK ( 'WW_SRCE_REF1_INIT', WW_SRCE_REF1_INIT ( IMOD,  &
+         RREF1, REF1_NRPAR, IREF1, REF1_NIPAR, SIG(0:NK+1) ) )
+#endif
     ! The counter of W3KOKKOS_SRCE_STEP's fallbacks, made here so the step
     ! pays one increment and the line at exit shows SRCE=0 when none fell back.
     KOKKOS_SRCE_SLOT = WW_KOKKOS_FALLBACK_SLOT ( 'SRCE'//C_NULL_CHAR )
@@ -1986,16 +2048,22 @@ CONTAINS
   !> W3SRCE as the lab switch reads it (w3srcemd.F90:190-2412). VSIO, VDIO
   !> are zeroed as W3SRCE zeroes them (:879-880); the arguments W3SRCE does not
   !> read under that switch are not passed.
-  SUBROUTINE W3KOKKOS_SRCE ( IT, SPEC, VSIO, VDIO, SHAVEIO, WN1, CG1,  &
+  SUBROUTINE W3KOKKOS_SRCE ( IT, ISEA, IX, IY, SPEC, VSIO, VDIO,        &
+       SHAVEIO, WN1, CG1,                                               &
        D_INP, U10ABS, U10DIR, AS, USTAR, USTDIR, ICE, DTDYN, FCUT, DTG, &
        TAUWX, TAUWY, TAUOX, TAUOY, TAUWIX, TAUWIY, TAUWNX, TAUWNY,      &
        PHIAW, CHARN, TWS, PHIOC, WHITECAP, PHIBBL, TAUBBL, TAUICE,      &
        PHICE, TAUOCX, TAUOCY, WNMEAN, DAIR, COEF, FPI )
-    USE W3GDATMD, ONLY: NK, NSPEC, IGRID
+    USE W3GDATMD, ONLY: NK, NTH, NSPEC, IGRID
+#ifdef W3_REF1
+    USE W3GDATMD, ONLY: GTYPE, UNGTYPE, CLGTYPE, REFLC, REFLD, CLATS,  &
+         HPFAC, HQFAC, TRNX, TRNY, SI, IOBP, IOBPD
+    USE W3WDATMD, ONLY: BERG
+#endif
     USE W3IDATMD, ONLY: INFLAGS2
     USE W3ODATMD, ONLY: FLOGRD
     IMPLICIT NONE
-    INTEGER, INTENT(IN)     :: IT
+    INTEGER, INTENT(IN)     :: IT, ISEA, IX, IY
     REAL, INTENT(INOUT)     :: SPEC(NSPEC)
     REAL, INTENT(OUT)       :: VSIO(NSPEC), VDIO(NSPEC)
     LOGICAL, INTENT(OUT)    :: SHAVEIO
@@ -2008,10 +2076,55 @@ CONTAINS
                                TAUOCX, TAUOCY, WNMEAN, FPI
     REAL, INTENT(OUT)       :: DTDYN, FCUT
     INTEGER(C_INT)          :: SH, IERR
+    REAL(C_FLOAT)            :: REFLEC_C(4), CLATS_C, HPFAC_C, HQFAC_C, &
+                                TRNX_C, TRNY_C, BERG_C
+    INTEGER(C_INT)           :: REFLED_C(6), IOBP_C
+    REAL(C_DOUBLE)           :: SI_C
+    INTEGER(C_INT8_T)        :: IOBPD_C(NTH)
     VSIO = 0.
     VDIO = 0.
     SH = 0
+    REFLEC_C = 0.
+    CLATS_C = 0.
+    REFLED_C = 0
+    HPFAC_C = 0.
+    HQFAC_C = 0.
+    SI_C = 0.D0
+    IOBP_C = 1
+    IOBPD_C = 1_C_INT8_T
+    TRNX_C = 0.
+    TRNY_C = 0.
+    BERG_C = 0.
+#ifdef W3_REF1
+    REFLEC_C = REFLC(:,ISEA)
+    REFLEC_C(4) = BERG(ISEA) * REFLEC_C(4)
+    REFLED_C = REFLD(:,ISEA)
+    CLATS_C = CLATS(ISEA)
+    IF ( GTYPE .EQ. CLGTYPE ) THEN
+      HPFAC_C = HPFAC(IY,IX)
+      HQFAC_C = HQFAC(IY,IX)
+    END IF
+    IF ( GTYPE .EQ. UNGTYPE ) THEN
+      SI_C = SI(ISEA)
+      IOBP_C = IOBP(IX)
+      IOBPD_C = IOBPD(:,IX)
+    END IF
+    TRNX_C = TRNX(IY,IX)
+    TRNY_C = TRNY(IY,IX)
+    BERG_C = BERG(ISEA)
+#endif
     !$OMP CRITICAL (WW_KOKKOS_SRCE)
+#ifdef W3_REF1
+    CALL WW_SRCE_REF1 ( IGRID, IT, MERGE(1_C_INT, 0_C_INT, INFLAGS2(4)),&
+         MERGE(1_C_INT, 0_C_INT, FLOGRD(5,7)),                          &
+         MERGE(1_C_INT, 0_C_INT, FLOGRD(5,8)),                          &
+         SPEC, WN1, CG1, D_INP, U10ABS, U10DIR, AS, ICE, DTG, DAIR,     &
+         COEF, USTAR, USTDIR, TAUWX, TAUWY, DTDYN, FCUT, TAUOX, TAUOY,  &
+         TAUWIX, TAUWIY, TAUWNX, TAUWNY, PHIAW, CHARN, TWS, PHIOC,      &
+         WHITECAP, PHIBBL, TAUBBL, TAUICE, PHICE, TAUOCX, TAUOCY,       &
+         WNMEAN, FPI, SH, REFLEC_C, REFLED_C, CLATS_C, HPFAC_C,        &
+         HQFAC_C, SI_C, IOBP_C, IOBPD_C, TRNX_C, TRNY_C, BERG_C )
+#else
     CALL WW_SRCE ( IGRID, IT, MERGE(1_C_INT, 0_C_INT, INFLAGS2(4)),     &
          MERGE(1_C_INT, 0_C_INT, FLOGRD(5,7)),                          &
          MERGE(1_C_INT, 0_C_INT, FLOGRD(5,8)),                          &
@@ -2020,6 +2133,7 @@ CONTAINS
          TAUWIX, TAUWIY, TAUWNX, TAUWNY, PHIAW, CHARN, TWS, PHIOC,      &
          WHITECAP, PHIBBL, TAUBBL, TAUICE, PHICE, TAUOCX, TAUOCY,       &
          WNMEAN, FPI, SH )
+#endif
     IERR = WW_SRCE_LAST_ERROR()
     !$OMP END CRITICAL (WW_KOKKOS_SRCE)
     CALL SRCE_CHECK ( 'W3SRCE', IERR )
