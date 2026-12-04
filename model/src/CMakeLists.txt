@@ -57,8 +57,10 @@ if(WW_KOKKOS)
   # 0.20 added the PDLIB explicit paths (ww_pdlib_explicit_setup, ww_pdlib_xypug,
   # ww_pdlib_expl_block, PATCH.md section 42, additions only);
   # 0.21 added ww_kokkos_local_rank, the node-local rank for device selection
-  # and the per-rank thread budget (PATCH.md section 43, additions only).
-  find_package(ww_kokkos 0.22 REQUIRED)
+  # and the per-rank thread budget (PATCH.md section 43, additions only);
+  # 0.22 added ww_ic4_point (W3SIC4, PATCH.md section 44);
+  # 0.23 added ww_ulev_va (W3ULEV on the resident VA, PATCH.md section 46).
+  find_package(ww_kokkos 0.23 REQUIRED)
   target_link_libraries(ww3_lib PUBLIC ww_kokkos::ww_kokkos)
   if("MPI" IN_LIST switches)
     find_package(MPI REQUIRED COMPONENTS C)

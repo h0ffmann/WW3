@@ -1481,10 +1481,17 @@ CONTAINS
           IF ( IDACT(5:5).NE.' ' ) THEN
 
 #ifdef W3_KOKKOS
-            ! ww3-gpu: VA current on the host before W3ULEV rescales it (PATCH.md section 11).
-            CALL W3KOKKOS_VA_HOST_WRITE
-#endif
+            ! ww3-gpu: W3ULEV on the resident VA under WW_KOKKOS_ULEV=1 (no whole-VA
+            ! host copy, PATCH.md section 46); else VA current on the host before W3ULEV.
+            IF ( KOKKOS_ULEV ) THEN
+              CALL W3KOKKOS_ULEV
+            ELSE
+              CALL W3KOKKOS_VA_HOST_WRITE
+              CALL W3ULEV ( VA, VA )
+            END IF
+#else
             CALL W3ULEV ( VA, VA )
+#endif
 
             UGDTUPDATE=.TRUE.
             CFLXYMAX = 0.
