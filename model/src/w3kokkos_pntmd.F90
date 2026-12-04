@@ -126,33 +126,82 @@ CONTAINS
   END SUBROUTINE W3KOKKOS_IOPE_READ
   !/ ------------------------------------------------------------------- /
   !> Call in place of W3KOKKOS_VA_HOST_READ right before CALL W3IOBC
-  !> ( 'WRITE', ... ): the columns ISBPO(1:NBO2(NFBPO)) of VA, the only ones
-  !> its W3_SHRD gather reads (w3iobcmd.F90:660-668, ISEA = ISBPO(ISOUT) for
-  !> every ISOUT of every file). ISBPO is set by ww3_grid (w3gridmd.F90:6023,
-  !> a sea point, never 0) and read with the model definition.
+  !> ( 'WRITE', ... ) under W3_SHRD, or right before MPI_STARTALL of IRQBP1
+  !> under W3_MPI (PATCH.md section 41): the columns ISBPO(1:NBO2(NFBPO)) of
+  !> VA that this rank reads or sends (w3iobcmd.F90:660-668 under W3_SHRD;
+  !> w3initmd.F90:5290-5305 under W3_MPI). ISBPO is set by ww3_grid
+  !> (w3gridmd.F90:6023, a sea point, never 0) and read with the model definition.
   SUBROUTINE W3KOKKOS_IOBC_READ ( )
     USE W3ODATMD, ONLY: NFBPO, NBO2, ISBPO
+#ifdef W3_MPI
+    USE W3ODATMD, ONLY: IAPROC
+    USE W3PARALL, ONLY: INIT_GET_JSEA_ISPROC
+#endif
     IMPLICIT NONE
     INTEGER(C_INT)          :: COLS(MAX(NBO2(NFBPO),1))
     INTEGER                 :: I, N
+#ifdef W3_MPI
+    INTEGER                 :: JSEA, ISPRC
+    N = 0
+    DO I=1, NBO2(NFBPO)
+      CALL INIT_GET_JSEA_ISPROC ( ISBPO(I), JSEA, ISPRC )
+      IF ( ISPRC .NE. IAPROC ) CYCLE
+      N = N + 1
+      COLS(N) = INT ( JSEA, C_INT )
+    END DO
+#else
     N = NBO2(NFBPO)
     DO I=1, N
       COLS(I) = INT ( ISBPO(I), C_INT )
     END DO
+#endif
     CALL READ_COLS ( N, COLS )
   END SUBROUTINE W3KOKKOS_IOBC_READ
   !/ ------------------------------------------------------------------- /
   !> Called inside W3IOTR, after its section 3 has read the track file and
-  !> set MASK1, before its section 4 reads A (= VA): the columns
-  !> MAPFS(IY,IX) of every grid point with MASK1(IY,IX) and MAPSTA(IY,IX) > 0,
-  !> the points W3IOTR writes as 'SEA' and the only ones whose spectrum it
-  !> reads (w3iotrmd.F90:728-747, :774, :808-819; JSEA = ISEA under W3_SHRD).
+  !> set MASK1, before its section 4 reads A (= VA): under W3_SHRD the
+  !> columns MAPFS(IY,IX) with MASK1(IY,IX) and MAPSTA(IY,IX) > 0
+  !> (w3iotrmd.F90:728-747, :774, :808-819); under W3_MPI every masked
+  !> point with MAPFS(IY,IX) /= 0 owned by this rank (PATCH.md section 41:
+  !> section 4.c sends A(1,1,JSEA) for non-NAPTRK ranks before testing
+  !> TSTSTR == 'SEA', w3iotrmd.F90:790-807).
   SUBROUTINE W3KOKKOS_IOTR_READ ( )
     USE W3GDATMD, ONLY: NX, NY, MAPFS, MAPSTA
     USE W3ODATMD, ONLY: MASK1
+#ifdef W3_MPI
+    USE W3ODATMD, ONLY: IAPROC
+    USE W3PARALL, ONLY: INIT_GET_JSEA_ISPROC
+#endif
     IMPLICIT NONE
     INTEGER(C_INT), ALLOCATABLE :: COLS(:)
     INTEGER                 :: IX, IY, N
+#ifdef W3_MPI
+    INTEGER                 :: ISEA, JSEA, ISPRC
+    N = 0
+    DO IY=1, NY
+      DO IX=1, NX
+        IF ( MASK1(IY,IX) .AND. MAPFS(IY,IX) .NE. 0 ) THEN
+          ISEA = MAPFS(IY,IX)
+          CALL INIT_GET_JSEA_ISPROC ( ISEA, JSEA, ISPRC )
+          IF ( ISPRC .EQ. IAPROC ) N = N + 1
+        END IF
+      END DO
+    END DO
+    ALLOCATE ( COLS(MAX(N,1)) )
+    N = 0
+    DO IY=1, NY
+      DO IX=1, NX
+        IF ( MASK1(IY,IX) .AND. MAPFS(IY,IX) .NE. 0 ) THEN
+          ISEA = MAPFS(IY,IX)
+          CALL INIT_GET_JSEA_ISPROC ( ISEA, JSEA, ISPRC )
+          IF ( ISPRC .EQ. IAPROC ) THEN
+            N = N + 1
+            COLS(N) = INT ( JSEA, C_INT )
+          END IF
+        END IF
+      END DO
+    END DO
+#else
     N = 0
     DO IY=1, NY
       DO IX=1, NX
@@ -169,6 +218,7 @@ CONTAINS
         END IF
       END DO
     END DO
+#endif
     CALL READ_COLS ( N, COLS )
     DEALLOCATE ( COLS )
   END SUBROUTINE W3KOKKOS_IOTR_READ

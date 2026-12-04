@@ -747,12 +747,12 @@ CONTAINS
 #ifdef W3_KOKKOS
     !
     ! 2.a.1 Start the Kokkos runtime and build the ported tables (ww3-gpu,
-    !       kokkos/src/fortran_iface). WW_KOKKOS_INIT is idempotent;
-    !       WW_SNL1_INIT builds the tables of grid IMOD, which W3SRCE
-    !       selects again by IGRID (W3SETG sets IGRID = IMOD).
+    !       kokkos/src/fortran_iface). W3KOKKOS_INIT_RUNTIME is idempotent
+    !       and binds node-local rank -> GPU device under W3_MPI (PATCH.md
+    !       section 41); WW_SNL1_INIT builds the tables of grid IMOD, which
+    !       W3SRCE selects again by IGRID (W3SETG sets IGRID = IMOD).
     !
-    IERR_K = WW_KOKKOS_INIT ( -1 )
-    IF ( IERR_K /= 0 ) CALL EXTCDE ( 1 )
+    CALL W3KOKKOS_INIT_RUNTIME
     CALL W3KOKKOS_SETUP
 #ifdef W3_NL1
     ! The Kokkos W3SRCE calls the Kokkos DIA, so it needs these tables too.

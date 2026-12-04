@@ -35,6 +35,8 @@ if(WW_KOKKOS)
   endif()
   # 0.13 is the first ABI with W3XYP3 under MPI (ww_xyp3_batch_mpi,
   # ww_xyp3_mpi_pack, ww_xyp3_mpi_unpack, PATCH.md section 33);
+  # 0.19 adds ww_kokkos_init_rank and ww_kokkos_device_id (M8 rank-device bind,
+  # PATCH.md section 41).
   # 0.18 adds resident REF1 source batches (PATCH.md section 40).
   # 0.16 adds the separate ww_srce_ref1 entry point and W3SREF's REF1 packet.
   # 0.12 is the first ABI whose W3SRCE packets carry SEED, FLD2 and no LN1
@@ -53,7 +55,7 @@ if(WW_KOKKOS)
   # 0.15 widened the ww_outg_va packet under MPI (integer slots 26, 27);
   # 0.17 added the PDLIB block solver (ww_pdlib_jgs_setup, ww_pdlib_jgs_solve,
   # PATCH.md section 39).
-  find_package(ww_kokkos 0.18 REQUIRED)
+  find_package(ww_kokkos 0.19 REQUIRED)
   target_link_libraries(ww3_lib PUBLIC ww_kokkos::ww_kokkos)
   # Wiring units (h0ffmann/ww3-gpu, kokkos/src/fortran_iface/PATCH.md section 9): each
   # unit is one file w3kokkos_<unit>md.F90 holding MODULE W3KOKKOS_<UNIT>MD and its

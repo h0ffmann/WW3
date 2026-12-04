@@ -250,7 +250,8 @@ CONTAINS
 #ifdef W3_S
     USE W3SERVMD, ONLY: STRACE
 #endif
-#if defined(W3_KOKKOS) && defined(W3_SHRD) && !defined(W3_MPI)
+#ifdef W3_KOKKOS
+    USE CONSTANTS, ONLY: LPDLIB
     USE W3KOKKOS_PNTMD, ONLY: KOKKOS_IOPE, W3KOKKOS_IOTR_READ
 #endif
 #ifdef W3_MPI
@@ -715,11 +716,11 @@ CONTAINS
       WRITE (NDST,9036) MAPSTR
     END DO
 #endif
-#if defined(W3_KOKKOS) && defined(W3_SHRD) && !defined(W3_MPI)
+#ifdef W3_KOKKOS
     ! ww3-gpu: under WW_KOKKOS_IOPE=1 W3WAVE makes no host read of VA before
-    ! this call; the columns section 4 reads come back from the device here,
-    ! once MASK1 is known (PATCH.md section 23).
-    IF ( KOKKOS_IOPE ) CALL W3KOKKOS_IOTR_READ
+    ! this call; the columns section 4 reads or sends come back from the
+    ! device here, once MASK1 is known (PATCH.md sections 23 and 41).
+    IF ( KOKKOS_IOPE .AND. .NOT. LPDLIB ) CALL W3KOKKOS_IOTR_READ
 #endif
     !
     ! 4.  Write data for flagged locations ------------------------------- *

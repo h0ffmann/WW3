@@ -2680,11 +2680,6 @@ CONTAINS
 #endif
       !
       IF ( DTTST.LE.0. .AND. DTTST1.NE.0. .AND. FLAG_O ) THEN
-#if defined(W3_KOKKOS) && defined(W3_MPI)
-        ! ww3-gpu: VA current on the host for every output below (PATCH.md section 11); the MPI
-        ! requests started below send VA.
-        CALL W3KOKKOS_VA_HOST_READ
-#endif
         !
 #ifdef W3_T
         WRITE (NDST,9041)
@@ -2719,9 +2714,9 @@ CONTAINS
           CALL W3KOKKOS_CPRT ( IMOD )
         ELSE
 #endif
-#if defined(W3_KOKKOS) && !defined(W3_MPI)
+#ifdef W3_KOKKOS
         ! ww3-gpu: VA current on the host before each reader of it below, not once for all, so
-        ! that an output time with W3OUTG on Kokkos copies no VA (PATCH.md section 15).
+        ! that an output time with W3OUTG/W3CPRT on Kokkos copies no VA (PATCH.md sections 15, 41).
         IF ( LOCAL .AND. FLPART ) CALL W3KOKKOS_VA_HOST_READ
 #endif
         IF ( LOCAL .AND. FLPART ) CALL W3CPRT ( IMOD )
@@ -2735,9 +2730,7 @@ CONTAINS
           IF ( KOKKOS_OUTG ) THEN
             CALL W3KOKKOS_OUTG ( FLPFLD, FLOUTG, FLOUTG2 )
           ELSE
-#ifndef W3_MPI
             CALL W3KOKKOS_VA_HOST_READ
-#endif
 #endif
           CALL W3OUTG ( VA, FLPFLD, FLOUTG, FLOUTG2 )
 #ifdef W3_KOKKOS
@@ -2799,6 +2792,15 @@ CONTAINS
 #ifdef W3_MPI
         IF ( FLOUT(2) .AND. NRQPO.NE.0 ) THEN
           IF ( DSEC21(TIME,TONEXT(:,2)).EQ.0. ) THEN
+#ifdef W3_KOKKOS
+            ! ww3-gpu: under WW_KOKKOS_IOPE=1 only the IRQPO1 send columns of VA come
+            ! back from the device before MPI_STARTALL (PATCH.md sections 38 and 41).
+            IF ( KOKKOS_IOPE .AND. .NOT. LPDLIB ) THEN
+              CALL W3KOKKOS_IOPE_READ
+            ELSE
+              CALL W3KOKKOS_VA_HOST_READ
+            END IF
+#endif
             CALL MPI_STARTALL ( NRQPO, IRQPO1, IERR_MPI )
             FLGMPI(2) = .TRUE.
             NRQMAX    = MAX ( NRQMAX , NRQPO )
@@ -2814,6 +2816,10 @@ CONTAINS
 #ifdef W3_MPI
         IF ( FLOUT(4) .AND. NRQRS.NE.0 ) THEN
           IF ( DSEC21(TIME,TONEXT(:,4)).EQ.0. ) THEN
+#ifdef W3_KOKKOS
+            ! ww3-gpu: restart sends VA on the host (PATCH.md section 41).
+            CALL W3KOKKOS_VA_HOST_READ
+#endif
             CALL MPI_STARTALL ( NRQRS, IRQRS , IERR_MPI )
             FLGMPI(4) = .TRUE.
             NRQMAX    = MAX ( NRQMAX , NRQRS )
@@ -2829,6 +2835,10 @@ CONTAINS
 #ifdef W3_MPI
         IF ( FLOUT(8) .AND. NRQRS.NE.0 ) THEN
           IF ( DSEC21(TIME,TONEXT(:,8)).EQ.0. ) THEN
+#ifdef W3_KOKKOS
+            ! ww3-gpu: second restart stream sends VA on the host (PATCH.md section 41).
+            CALL W3KOKKOS_VA_HOST_READ
+#endif
             CALL MPI_STARTALL ( NRQRS, IRQRS , IERR_MPI )
             FLGMPI(8) = .TRUE.
             NRQMAX    = MAX ( NRQMAX , NRQRS )
@@ -2844,6 +2854,15 @@ CONTAINS
 #ifdef W3_MPI
         IF ( FLOUT(5) .AND. NRQBP.NE.0 ) THEN
           IF ( DSEC21(TIME,TONEXT(:,5)).EQ.0. ) THEN
+#ifdef W3_KOKKOS
+            ! ww3-gpu: under WW_KOKKOS_IOPE=1 only the IRQBP1 send columns of VA come
+            ! back from the device before MPI_STARTALL (PATCH.md section 41).
+            IF ( KOKKOS_IOPE .AND. .NOT. LPDLIB ) THEN
+              CALL W3KOKKOS_IOBC_READ
+            ELSE
+              CALL W3KOKKOS_VA_HOST_READ
+            END IF
+#endif
             CALL MPI_STARTALL ( NRQBP , IRQBP1, IERR_MPI )
             FLGMPI(5) = .TRUE.
             NRQMAX    = MAX ( NRQMAX , NRQBP )
@@ -2967,14 +2986,14 @@ CONTAINS
                 !
                 ! Track output
                 !
-#if defined(W3_KOKKOS) && !defined(W3_MPI)
+#ifdef W3_KOKKOS
                 ! ww3-gpu: under WW_KOKKOS_IOPE=1 W3IOTR reads back the columns it
-                ! writes itself, once it has read the track file (PATCH.md section 23).
-                IF ( .NOT. KOKKOS_IOPE ) CALL W3KOKKOS_VA_HOST_READ
+                ! writes or sends itself, once it has read the track file (PATCH.md sections 23, 41).
+                IF ( .NOT. KOKKOS_IOPE .OR. LPDLIB ) CALL W3KOKKOS_VA_HOST_READ
 #endif
                 CALL W3IOTR ( NDS(11), NDS(12), VA, IMOD )
               ELSE IF ( J .EQ. 4 ) THEN
-#if defined(W3_KOKKOS) && !defined(W3_MPI)
+#ifdef W3_KOKKOS
                 CALL W3KOKKOS_VA_HOST_READ
 #endif
                 CALL W3IORS ('HOT', NDS(6), XXX, IMOD, FLOUT(8) )
@@ -2997,9 +3016,9 @@ CONTAINS
                        TIME, TIME, ITEST, IMOD )
                 END IF
               ELSE IF ( J .EQ. 6 ) THEN
-#if defined(W3_KOKKOS) && !defined(W3_MPI)
+#ifdef W3_KOKKOS
                 ! ww3-gpu: W3IOSF reads ICPRT and DTPRT, no VA (w3iosfmd.F90:429-453), so with
-                ! W3CPRT on Kokkos it needs no host copy of VA (PATCH.md section 27).
+                ! W3CPRT on Kokkos it needs no host copy of VA (PATCH.md sections 27, 41).
                 IF ( .NOT. KOKKOS_CPRT ) CALL W3KOKKOS_VA_HOST_READ
 #endif
                 CALL W3IOSF ( NDS(13), IMOD )
