@@ -49,10 +49,10 @@ MODULE W3KOKKOS_PDLIBMD
   !> change after PDLIB_INIT, so they are filled once.
   INTEGER, ALLOCATABLE, TARGET :: KK_IPLG(:), KK_IPGL(:)
   !
-  !> Pointer shims for the allocatable-without-TARGET arrays whose storage the shim aliases
-  !> (a pointer assignment to an allocatable needs no TARGET attribute).
-  REAL, POINTER     :: PPASPAR(:,:), PB_JAC(:,:), PU_JAC(:,:), PCAD(:,:), PCAS(:,:), PCWNB(:,:)
-  INTEGER, POINTER  :: PJX(:), PPREV(:), PNEXT(:)
+  !> Packet lengths of ww_pdlib_jgs_setup: the enum of kokkos/src/fortran_iface/pdlib_c.hpp
+  !> (the shim refuses other lengths).
+  INTEGER(C_INT), PARAMETER :: WW_PDLIB_JGS_NIPAR = 20, WW_PDLIB_JGS_NRPAR = 5,               &
+       WW_PDLIB_JGS_NDPAR = 3
   !
   ABSTRACT INTERFACE
     SUBROUTINE HK_VOID () BIND(C)
@@ -179,7 +179,7 @@ CONTAINS
   !> The statement CALL MPI_ALLREDUCE(Sum_L2, Sum_L2_GL, 1, rtype, MPI_SUM, MPI_COMM_WCMP,
   !> ierr) of the norm branch (:6190). rtype is the YOW type hub: the Fortran passes a REAL(8)
   !> as that kind, which is why the driver refuses TERMINATE_NORM outside the method-1 path.
-  SUBROUTINE HK_ALLREDUCE_R8 ( V ) BIND(C)
+  SUBROUTINE HK_ALLREDUCE_NORM ( V ) BIND(C)
     USE W3ADATMD, ONLY: MPI_COMM_WCMP
     use yowDatapool, only : rtype
     use mpi_f08, only : MPI_SUM, MPI_ALLREDUCE
@@ -191,7 +191,7 @@ CONTAINS
     S = V(1)
     CALL MPI_ALLREDUCE(S, SG, 1, rtype, MPI_SUM, MPI_COMM_WCMP, IERR)
     V(1) = REAL(SG, C_DOUBLE)
-  END SUBROUTINE HK_ALLREDUCE_R8
+  END SUBROUTINE HK_ALLREDUCE_NORM
   !/ ------------------------------------------------------------------- /
   !> The iteration line of :6115: IF (myrank == 0) WRITE(*,*) ..., run with the same
   !> MPI_COMM_RANK (:5656) the solver itself uses.
@@ -213,18 +213,21 @@ CONTAINS
   !> lives through the run (the YOW pools, W3ADATMD/W3WDATMD/W3ODATMD, the Jacobi allocatables
   !> of PDLIB_W3PROFSMD).
   SUBROUTINE PDLIB_BIND ( IMOD )
-    USE W3GDATMD, ONLY: NK, NK2, NTH, NSPEC, NX, NSEA, NSEAL, CLATS, ECOS, ESIN, MAPFS,         &
-         MAPSF, SIG, DSIP, IGRID, MAPWN, CTHG0S, DMIN, DTH, CTMAX, FACHFA, IOBP_LOC,            &
-         IOBPD_LOC, IOBDP_LOC, IOBPA_LOC, REFPARS, B_JGS_MAXITER, B_JGS_PMIN,                   &
+    USE W3GDATMD, ONLY: NK, NK2, NTH, NSPEC, NX, NSEA, NSEAL, CLATS, ECOS, ESIN, EC2, ESC,      &
+         ES2, MAPFS, MAPSF, SIG, DSIP, IGRID, MAPWN, CTHG0S, DMIN, DTH, CTMAX, FACHFA,          &
+         IOBP_LOC, IOBPD_LOC, IOBDP_LOC, IOBPA_LOC, B_JGS_MAXITER, B_JGS_PMIN,                  &
          B_JGS_DIFF_THR, B_JGS_NORM_THR, B_JGS_BLOCK_GAUSS_SEIDEL, B_JGS_TERMINATE_MAXITER,     &
          B_JGS_TERMINATE_DIFFERENCE, B_JGS_TERMINATE_NORM, B_JGS_LIMITER, FLSOU,                &
          FSREFRACTION, FSFREQSHIFT
+#ifdef W3_REF1
+    USE W3GDATMD, ONLY: REFPARS
+#endif
 #ifdef W3_TRNK
     USE W3GDATMD, ONLY: B_JGS_TRUNK_DIGITS
 #endif
     USE W3IDATMD, ONLY: FLCUR, FLLEV
     USE W3WDATMD, ONLY: VA, VAOLD
-    USE W3ADATMD, ONLY: CG, CX, CY, DW, NSEALM, DDDX, DDDY, DCXDX, DCXDY, DCYDX, DCYDY
+    USE W3ADATMD, ONLY: CG, CX, CY, DW, WN, NSEALM, DDDX, DDDY, DCXDX, DCXDY, DCYDX, DCYDY
     USE W3ODATMD, ONLY: ISBPI, BBPI0, BBPIN, FLBPI, NBI
     USE W3PARALL, ONLY: JX_TO_JSEA, ListISPprevDir, ListISPnextDir
     USE PDLIB_W3PROFSMD, ONLY: ASPAR_JAC, B_JAC, CAD_THE, CAS_SIG, CWNB_SIG_M2, U_JAC,         &
@@ -242,6 +245,8 @@ CONTAINS
     INTEGER         :: IFGR
     INTEGER(C_INT)  :: IERR
     TYPE(C_PTR)     :: PUA, PCA, PCW
+    ! (gfortran's C_LOC demands a POINTER or TARGET argument, so the allocatables the shim
+    !  aliases carry TARGET in their modules: w3profsmd_pdlib.F90:114-117, w3parall.F90:83, :86.)
     !
     IPAR = 0
     IPAR(1)  = INT(NTH,  C_INT)
@@ -306,45 +311,33 @@ CONTAINS
     IF ( npa > 0 )        KK_IPLG(1:npa) = iplg(1:npa)
     IF ( np_global > 0 )  KK_IPGL(1:np_global) = ipgl_npa(1:np_global)
     !
-    PPASPAR => ASPAR_JAC
-    PB_JAC  => B_JAC
-    PCAD    => CAD_THE
     IF ( ALLOCATED(U_JAC) )  THEN
-      PU_JAC  => U_JAC
-      PUA = C_LOC(PU_JAC)
+      PUA = C_LOC(U_JAC)
     ELSE
       ! Block Gauss-Seidel: the Fortran does not allocate U_JAC (:7606-7608); the shim
       ! never reads a null u_jac on that branch.
-      PU_JAC => PPASPAR
       PUA = C_NULL_PTR
     END IF
     IF ( ALLOCATED(CAS_SIG) ) THEN
-      PCAS   => CAS_SIG
-      PCA = C_LOC(PCAS)
+      PCA = C_LOC(CAS_SIG)
     ELSE
-      PCAS   => PCAD
       PCA = C_NULL_PTR
     END IF
     IF ( ALLOCATED(CWNB_SIG_M2) ) THEN
-      PCWNB => CWNB_SIG_M2
-      PCW = C_LOC(PCWNB)
+      PCW = C_LOC(CWNB_SIG_M2)
     ELSE
-      PCWNB => PCAD
       PCW = C_NULL_PTR
     END IF
-    PJX    => JX_TO_JSEA
-    PPREV  => ListISPprevDir
-    PNEXT  => ListISPnextDir
     !
     IERR = WW_PDLIB_JGS_SETUP ( INT(IGRID, C_INT), IPAR, WW_PDLIB_JGS_NIPAR, RPAR,              &
          WW_PDLIB_JGS_NRPAR, DPAR, WW_PDLIB_JGS_NDPAR,                                          &
          C_LOC(INE), C_LOC(PDLIB_IEN), C_LOC(PDLIB_SI), C_LOC(PDLIB_CCON), C_LOC(KK_IPLG),      &
          C_LOC(KK_IPGL), C_LOC(IOBP_LOC), C_LOC(IOBPD_LOC), C_LOC(IOBDP_LOC), C_LOC(IOBPA_LOC), &
          C_LOC(MAPSF), C_LOC(CLATS), C_LOC(ECOS), C_LOC(ESIN), C_LOC(MAPFS),                     &
-         C_LOC(PDLIB_IA_P), C_LOC(PDLIB_JA), C_LOC(PDLIB_I_DIAG), C_LOC(PJX),                    &
-         C_LOC(PPREV), C_LOC(PNEXT), C_LOC(SIG), C_LOC(DSIP), C_LOC(CG), C_LOC(WN),              &
-         C_LOC(VA), C_LOC(VAOLD), C_LOC(PPASPAR), C_LOC(PB_JAC),                                 &
-         PUA, C_LOC(PCAD), PCA, PCW,                                                             &
+         C_LOC(PDLIB_IA_P), C_LOC(PDLIB_JA), C_LOC(PDLIB_I_DIAG), C_LOC(JX_TO_JSEA),            &
+         C_LOC(ListISPprevDir), C_LOC(ListISPnextDir), C_LOC(SIG), C_LOC(DSIP), C_LOC(CG),       &
+         C_LOC(WN), C_LOC(VA), C_LOC(VAOLD), C_LOC(ASPAR_JAC), C_LOC(B_JAC),                     &
+         PUA, C_LOC(CAD_THE), PCA, PCW,                                                          &
          C_LOC(PDLIB_TRIA03), C_LOC(PDLIB_POSI), C_LOC(PDLIB_IE_CELL), C_LOC(PDLIB_POS_CELL),    &
          C_LOC(CX), C_LOC(CY), C_LOC(MAPWN), C_LOC(EC2), C_LOC(ESC), C_LOC(ES2),                 &
          C_LOC(CTHG0S), C_LOC(DW), C_LOC(DDDX), C_LOC(DDDY), C_LOC(DCXDX), C_LOC(DCXDY),         &
