@@ -217,9 +217,7 @@ CONTAINS
     USE W3IOPOMD, ONLY: W3IOPE
 #ifdef W3_KOKKOS
     USE W3KOKKOS_RESIDENTMD, ONLY: W3KOKKOS_VA_HOST_READ
-#ifndef W3_MPI
     USE W3KOKKOS_PNTMD, ONLY: KOKKOS_IOPE, W3KOKKOS_IOPE_READ
-#endif
 #endif
     USE W3WAVEMD, ONLY: W3WAVE
     USE W3SERVMD, ONLY: EXTCDE, WWTIME
@@ -1363,10 +1361,20 @@ CONTAINS
                   CALL W3SETO ( I, MDSE, MDST )
                   !
 #if defined(W3_KOKKOS) && defined(W3_MPI)
-                  ! ww3-gpu: the requests of W3MPIP send columns of VA, so VA of grid I
-                  ! (IGRID and VA are still those of W3WAVE ( I )) current on the host
-                  ! first, as W3WAVE's own output block does under MPI (PATCH.md section 26).
-                  CALL W3KOKKOS_VA_HOST_READ
+                  ! ww3-gpu: the requests of W3MPIP send columns of VA, so the
+                  ! columns they send of grid I are made current on the host
+                  ! first, not the whole spectrum (PATCH.md sections 26 and 37;
+                  ! the column list is W3MPIP section 1.a under the per-grid
+                  ! communicator that W3SETO/W3SETG point, w3odatmd.F90:1660
+                  ! -1662; the whole read stands when IOPE is off, and under
+                  ! PDLIB, where no resident part runs and W3MPIP's mapping
+                  ! answers from the YOW pools).
+                  IF ( KOKKOS_IOPE .AND. .NOT. LPDLIB ) THEN
+                    CALL W3SETG ( I, MDSE, MDST )
+                    CALL W3KOKKOS_IOPE_READ
+                  ELSE
+                    CALL W3KOKKOS_VA_HOST_READ
+                  END IF
 #endif
 #ifdef W3_MPI
                   IF ( NRQPO.NE.0 ) CALL MPI_STARTALL      &

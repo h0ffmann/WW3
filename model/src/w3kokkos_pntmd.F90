@@ -65,15 +65,53 @@ CONTAINS
     CALL W3KOKKOS_REGISTER ( 'IOPE', KOKKOS_IOPE )
   END SUBROUTINE W3KOKKOS_PNT_SETUP
   !/ ------------------------------------------------------------------- /
-  !> Call in place of W3KOKKOS_VA_HOST_READ right before CALL W3IOPE ( VA ):
-  !> the columns of VA W3IOPE reads, current on the host. Refused inside an
+  !> Call in place of W3KOKKOS_VA_HOST_READ right before CALL W3IOPE ( VA )
+  !> under W3_SHRD, or right before MPI_STARTALL of the IRQPO1 requests of
+  !> W3MPIP in `ww3_multi` under W3_MPI (PATCH.md section 37, MPI unit M7):
+  !> the columns of VA that need be current on the host. Refused inside an
   !> OpenMP parallel region, as every VA sync.
+  !> Under W3_SHRD the list is the IS(J) of W3IOPE itself
+  !> (w3iopomd.F90:1051-1052, :1069), the four interpolation corners of every
+  !> output point, land corner 0 included. Under W3_MPI W3IOPE reads no host
+  !> VA: the spectra arrive through SPPNT (w3iopomd.F90:1225-1229), and the
+  !> host VA that is read is the send buffers of the persistent IRQPO1
+  !> requests, MPI_SEND_INIT of VA(1,JSEA) at the corners this rank owns
+  !> (w3initmd.F90:5652-5688). The loop below reproduces that W3MPIP
+  !> section 1.a in the grid context of W3SETO: INIT_GET_JSEA_ISPROC answers
+  !> from the PER-GRID communicator's IAPROC/NAPPNT that W3SETO points
+  !> (w3odatmd.F90:1660-1662, :1666), the geometry a shel whole read of one
+  !> communicator never sees.
   SUBROUTINE W3KOKKOS_IOPE_READ ( )
     USE W3GDATMD, ONLY: MAPFS
     USE W3ODATMD, ONLY: NOPTS, IPTINT
+#ifdef W3_MPI
+    USE W3ODATMD, ONLY: IAPROC, NAPPNT
+    USE W3PARALL, ONLY: INIT_GET_JSEA_ISPROC
+#endif
     IMPLICIT NONE
     INTEGER(C_INT)          :: COLS(4*MAX(NOPTS,1))
     INTEGER                 :: I, J, N
+#ifdef W3_MPI
+    INTEGER                 :: JSEA, ISPRC, NIS
+    ! The corners W3MPIP section 1.a sends from: those this rank owns, plus
+    ! the land corner 0 that it sends to NAPPNT when it is NAPPNT itself
+    ! (w3initmd.F90:5662-5669). ww_va_host_read_cols sorts and dedups.
+    N = 0
+    DO I=1, NOPTS
+      DO J=1, 4
+        NIS    = MAPFS (IPTINT(2,J,I),IPTINT(1,J,I))
+        IF ( NIS .EQ. 0 ) THEN
+          JSEA   = 0
+          ISPRC  = NAPPNT
+        ELSE
+          CALL INIT_GET_JSEA_ISPROC ( NIS, JSEA, ISPRC )
+        END IF
+        IF ( ISPRC .NE. IAPROC ) CYCLE
+        N      = N + 1
+        COLS(N) = INT ( JSEA, C_INT )
+      END DO
+    END DO
+#else
     ! IS(J) of W3IOPE (w3iopomd.F90:1051-1052, :1069); JSEA = ISEA under
     ! W3_SHRD, and a land corner gives column 0, which W3IOPE reads too.
     N = 0
@@ -83,6 +121,7 @@ CONTAINS
         COLS(N) = INT ( MAPFS(IPTINT(2,J,I),IPTINT(1,J,I)), C_INT )
       END DO
     END DO
+#endif
     CALL READ_COLS ( N, COLS )
   END SUBROUTINE W3KOKKOS_IOPE_READ
   !/ ------------------------------------------------------------------- /
