@@ -312,6 +312,13 @@ MODULE W3KOKKOSMD
   !/ ------------------------------------------------------------------- /
   !/ The C ABI. One block per declaration of ww_kokkos_c.hpp.
   !/
+  ! Matches ww_srce_ref1_point in resident_c.hpp.
+  TYPE, BIND(C), PRIVATE :: SRCE_REF1_POINT
+    REAL(C_DOUBLE) :: SI
+    REAL(C_FLOAT)  :: REFLC(4), CLATS, HPFAC, HQFAC, TRNX, TRNY, BERG
+    INTEGER(C_INT) :: REFLD(6), IOBP, RESERVED
+  END TYPE SRCE_REF1_POINT
+
   INTERFACE
      !
      !> Start the Kokkos runtime. COMM_F is an MPI_Comm_c2f handle or -1;
@@ -501,9 +508,10 @@ MODULE W3KOKKOSMD
                                           TAUBBL(*), TAUICE(*), PHICE,   &
                                           TAUOCX, TAUOCY, WNMEAN, FPI
        INTEGER(C_INT), INTENT(INOUT)   :: SHAVE
-       REAL(C_FLOAT), INTENT(IN)       :: REFLC(*), CLATS, HPFAC, HQFAC, &
-                                          TRNX, TRNY, BERG
-       INTEGER(C_INT), INTENT(IN)      :: REFLD(*), IOBP
+       REAL(C_FLOAT), INTENT(IN)       :: REFLC(*)
+       REAL(C_FLOAT), VALUE            :: CLATS, HPFAC, HQFAC, TRNX, TRNY, BERG
+       INTEGER(C_INT), INTENT(IN)      :: REFLD(*)
+       INTEGER(C_INT), VALUE           :: IOBP
        REAL(C_DOUBLE), VALUE           :: SI
        INTEGER(C_INT8_T), INTENT(IN)   :: IOBPD(*)
      END SUBROUTINE WW_SRCE_REF1
@@ -545,6 +553,24 @@ MODULE W3KOKKOSMD
                                           TAUBBL(*), TAUICE(*)
        INTEGER(C_INT), INTENT(OUT)     :: SHAVE(*)
      END SUBROUTINE WW_SRCE_BATCH_VA
+     SUBROUTINE WW_SRCE_BATCH_REF1_VA ( IGRID, IT, INFLAGS24, FLOGRD57,       &
+          FLOGRD58, DTG, VA, NSPEC, NSEALM, NPTS, JSEA, WN1, CG1, PIN,   &
+          PSC, WHITECAP, TAUBBL, TAUICE, SHAVE, REF1, IOBPD )                         &
+          BIND(C, NAME='ww_srce_batch_ref1_va')
+       IMPORT :: C_INT, C_FLOAT, C_INT8_T, SRCE_REF1_POINT
+       INTEGER(C_INT), VALUE           :: IGRID, IT, INFLAGS24,          &
+                                          FLOGRD57, FLOGRD58, NSPEC,     &
+                                          NSEALM, NPTS
+       REAL(C_FLOAT),  VALUE           :: DTG
+       REAL(C_FLOAT),  INTENT(INOUT)   :: VA(*)
+       INTEGER(C_INT), INTENT(IN)      :: JSEA(*)
+       REAL(C_FLOAT),  INTENT(IN)      :: WN1(*), CG1(*), PIN(*)
+       REAL(C_FLOAT),  INTENT(INOUT)   :: PSC(*), WHITECAP(*),           &
+                                          TAUBBL(*), TAUICE(*)
+       INTEGER(C_INT), INTENT(OUT)     :: SHAVE(*)
+       TYPE(SRCE_REF1_POINT), INTENT(IN) :: REF1(*)
+       INTEGER(C_INT8_T), INTENT(IN)    :: IOBPD(*)
+     END SUBROUTINE WW_SRCE_BATCH_REF1_VA
      !
      INTEGER(C_INT) FUNCTION WW_SRCE_ENABLED ( )                         &
           BIND(C, NAME='ww_srce_enabled')
@@ -2044,6 +2070,44 @@ CONTAINS
     END IF
   END SUBROUTINE SRCE_FALLBACK
   !/ ------------------------------------------------------------------- /
+#ifdef W3_REF1
+  !> Inputs of W3SREF from w3ref1md.F90:271-293 and w3wavemd.F90:2454-2458.
+  SUBROUTINE PACK_SRCE_REF1 ( ISEA, IX, IY, REF1, MASK )
+    USE W3GDATMD, ONLY: NTH, GTYPE, UNGTYPE, CLGTYPE, RLGTYPE, SMCTYPE, &
+         REFLC, REFLD, CLATS, MAPFS, HPFAC, HQFAC, TRNX, TRNY, SI, IOBP, IOBPD
+    USE W3WDATMD, ONLY: BERG
+    INTEGER, INTENT(IN)             :: ISEA, IX, IY
+    TYPE(SRCE_REF1_POINT), INTENT(OUT) :: REF1
+    INTEGER(C_INT8_T), INTENT(OUT) :: MASK(NTH)
+    !
+    REF1%REFLC = REFLC(:,ISEA)
+    REF1%REFLD = REFLD(:,ISEA)
+    REF1%BERG = BERG(ISEA)
+    REF1%REFLC(4) = REF1%BERG * REF1%REFLC(4)
+    REF1%TRNX = TRNX(IY,IX)
+    REF1%TRNY = TRNY(IY,IX)
+    REF1%CLATS = 0.
+    REF1%HPFAC = 0.
+    REF1%HQFAC = 0.
+    REF1%SI = 0.D0
+    REF1%IOBP = 1
+    REF1%RESERVED = 0
+    MASK = 1_C_INT8_T
+    IF ( GTYPE .EQ. RLGTYPE .OR. GTYPE .EQ. SMCTYPE ) THEN
+      REF1%CLATS = CLATS(MAPFS(IY,IX))
+    ELSE IF ( GTYPE .EQ. CLGTYPE ) THEN
+      REF1%HPFAC = HPFAC(IY,IX)
+      REF1%HQFAC = HQFAC(IY,IX)
+    ELSE IF ( GTYPE .EQ. UNGTYPE ) THEN
+      REF1%SI = SI(IX)
+      IF ( REF1%REFLC(1) .GT. 0. .OR. REF1%REFLC(2) .GT. 0. .OR. &
+           (REF1%REFLC(4) .GT. 0. .AND. REF1%BERG .GT. 0.) ) THEN
+        REF1%IOBP = IOBP(IX)
+        MASK = IOBPD(:,IX)
+      END IF
+    END IF
+  END SUBROUTINE PACK_SRCE_REF1
+#endif
   !> W3SRCE(srce_direct, ...) on Kokkos for one point: the argument list of
   !> W3SRCE as the lab switch reads it (w3srcemd.F90:190-2412). VSIO, VDIO
   !> are zeroed as W3SRCE zeroes them (:879-880); the arguments W3SRCE does not
@@ -2055,11 +2119,6 @@ CONTAINS
        PHIAW, CHARN, TWS, PHIOC, WHITECAP, PHIBBL, TAUBBL, TAUICE,      &
        PHICE, TAUOCX, TAUOCY, WNMEAN, DAIR, COEF, FPI )
     USE W3GDATMD, ONLY: NK, NTH, NSPEC, IGRID
-#ifdef W3_REF1
-    USE W3GDATMD, ONLY: GTYPE, UNGTYPE, CLGTYPE, REFLC, REFLD, CLATS,  &
-         HPFAC, HQFAC, TRNX, TRNY, SI, IOBP, IOBPD
-    USE W3WDATMD, ONLY: BERG
-#endif
     USE W3IDATMD, ONLY: INFLAGS2
     USE W3ODATMD, ONLY: FLOGRD
     IMPLICIT NONE
@@ -2076,42 +2135,15 @@ CONTAINS
                                TAUOCX, TAUOCY, WNMEAN, FPI
     REAL, INTENT(OUT)       :: DTDYN, FCUT
     INTEGER(C_INT)          :: SH, IERR
-    REAL(C_FLOAT)            :: REFLEC_C(4), CLATS_C, HPFAC_C, HQFAC_C, &
-                                TRNX_C, TRNY_C, BERG_C
-    INTEGER(C_INT)           :: REFLED_C(6), IOBP_C
-    REAL(C_DOUBLE)           :: SI_C
-    INTEGER(C_INT8_T)        :: IOBPD_C(NTH)
+#ifdef W3_REF1
+    TYPE(SRCE_REF1_POINT)    :: REF1
+    INTEGER(C_INT8_T)      :: IOBPD_C(NTH)
+#endif
     VSIO = 0.
     VDIO = 0.
     SH = 0
-    REFLEC_C = 0.
-    CLATS_C = 0.
-    REFLED_C = 0
-    HPFAC_C = 0.
-    HQFAC_C = 0.
-    SI_C = 0.D0
-    IOBP_C = 1
-    IOBPD_C = 1_C_INT8_T
-    TRNX_C = 0.
-    TRNY_C = 0.
-    BERG_C = 0.
 #ifdef W3_REF1
-    REFLEC_C = REFLC(:,ISEA)
-    REFLEC_C(4) = BERG(ISEA) * REFLEC_C(4)
-    REFLED_C = REFLD(:,ISEA)
-    CLATS_C = CLATS(ISEA)
-    IF ( GTYPE .EQ. CLGTYPE ) THEN
-      HPFAC_C = HPFAC(IY,IX)
-      HQFAC_C = HQFAC(IY,IX)
-    END IF
-    IF ( GTYPE .EQ. UNGTYPE ) THEN
-      SI_C = SI(ISEA)
-      IOBP_C = IOBP(IX)
-      IOBPD_C = IOBPD(:,IX)
-    END IF
-    TRNX_C = TRNX(IY,IX)
-    TRNY_C = TRNY(IY,IX)
-    BERG_C = BERG(ISEA)
+    CALL PACK_SRCE_REF1 ( ISEA, IX, IY, REF1, IOBPD_C )
 #endif
     !$OMP CRITICAL (WW_KOKKOS_SRCE)
 #ifdef W3_REF1
@@ -2122,8 +2154,9 @@ CONTAINS
          COEF, USTAR, USTDIR, TAUWX, TAUWY, DTDYN, FCUT, TAUOX, TAUOY,  &
          TAUWIX, TAUWIY, TAUWNX, TAUWNY, PHIAW, CHARN, TWS, PHIOC,      &
          WHITECAP, PHIBBL, TAUBBL, TAUICE, PHICE, TAUOCX, TAUOCY,       &
-         WNMEAN, FPI, SH, REFLEC_C, REFLED_C, CLATS_C, HPFAC_C,        &
-         HQFAC_C, SI_C, IOBP_C, IOBPD_C, TRNX_C, TRNY_C, BERG_C )
+         WNMEAN, FPI, SH, REF1%REFLC, REF1%REFLD, REF1%CLATS,           &
+         REF1%HPFAC, REF1%HQFAC, REF1%SI, REF1%IOBP, IOBPD_C,          &
+         REF1%TRNX, REF1%TRNY, REF1%BERG )
 #else
     CALL WW_SRCE ( IGRID, IT, MERGE(1_C_INT, 0_C_INT, INFLAGS2(4)),     &
          MERGE(1_C_INT, 0_C_INT, FLOGRD(5,7)),                          &
@@ -2160,7 +2193,7 @@ CONTAINS
   !> arrays, not module data, so they come as arguments.
   SUBROUTINE W3KOKKOS_SRCE_BATCH ( IT, DTG, TAUWX, TAUWY )
     USE CONSTANTS, ONLY: UNDEF
-    USE W3GDATMD, ONLY: NK, NSEAL, IGRID, MAPSF, MAPSTA, FLAGST
+    USE W3GDATMD, ONLY: NK, NTH, NSEAL, IGRID, MAPSF, MAPSTA, FLAGST
     USE W3WDATMD, ONLY: VA, UST, USTDIR, ICE, RHOAIR, ASF, FPIS
     USE W3ADATMD, ONLY: WN, CG, DW, U10, U10D, AS, DTDYN, FCUT,        &
          TAUOX, TAUOY, TAUWIX, TAUWIY, TAUWNX, TAUWNY, PHIAW,    &
@@ -2176,6 +2209,10 @@ CONTAINS
     REAL(C_FLOAT), ALLOCATABLE, SAVE  :: BWN1(:,:),                    &
          BCG1(:,:), BPIN(:,:), BPSC(:,:), BWC(:,:), BTB(:,:), BTI(:,:)
     INTEGER(C_INT), ALLOCATABLE, SAVE :: BSH(:), BJSEA(:)
+#ifdef W3_REF1
+    TYPE(SRCE_REF1_POINT), ALLOCATABLE, SAVE :: BREF1(:)
+    INTEGER(C_INT8_T), ALLOCATABLE, SAVE   :: BIOBPD(:,:)
+#endif
     INTEGER                 :: JSEA, ISEA, IX, IY, IP, NPTS
     INTEGER(C_INT)          :: IERR
     !
@@ -2191,6 +2228,14 @@ CONTAINS
            BJSEA(NSEAL) )
     END IF
     !
+#ifdef W3_REF1
+    IF ( ALLOCATED(BREF1) ) THEN
+      IF ( SIZE(BREF1) < NSEAL .OR. SIZE(BIOBPD,1) /= NTH ) THEN
+        DEALLOCATE ( BREF1, BIOBPD )
+      END IF
+    END IF
+    IF ( .NOT. ALLOCATED(BREF1) ) ALLOCATE ( BREF1(NSEAL), BIOBPD(NTH,NSEAL) )
+#endif
     NPTS = 0
     DO JSEA = 1, NSEAL
       CALL INIT_GET_ISEA ( ISEA, JSEA )
@@ -2234,6 +2279,9 @@ CONTAINS
         BWC(:,IP) = WHITECAP(JSEA,1:4)
         BTB(:,IP) = TAUBBL(JSEA,1:2)
         BTI(:,IP) = TAUICE(JSEA,1:2)
+#ifdef W3_REF1
+        CALL PACK_SRCE_REF1 ( ISEA, IX, IY, BREF1(IP), BIOBPD(:,IP) )
+#endif
         BSH(IP) = 0
       ELSE
         UST   (ISEA) = UNDEF
@@ -2243,12 +2291,21 @@ CONTAINS
       END IF
     END DO
     !
+#ifdef W3_REF1
+    CALL WW_SRCE_BATCH_REF1_VA ( IGRID, IT,                                   &
+         MERGE(1_C_INT, 0_C_INT, INFLAGS2(4)),                          &
+         MERGE(1_C_INT, 0_C_INT, FLOGRD(5,7)),                          &
+         MERGE(1_C_INT, 0_C_INT, FLOGRD(5,8)), DTG, VA, SIZE(VA,1),     &
+         UBOUND(VA,2), NPTS, BJSEA, BWN1, BCG1, BPIN, BPSC, BWC, BTB,   &
+         BTI, BSH, BREF1, BIOBPD )
+#else
     CALL WW_SRCE_BATCH_VA ( IGRID, IT,                                   &
          MERGE(1_C_INT, 0_C_INT, INFLAGS2(4)),                          &
          MERGE(1_C_INT, 0_C_INT, FLOGRD(5,7)),                          &
          MERGE(1_C_INT, 0_C_INT, FLOGRD(5,8)), DTG, VA, SIZE(VA,1),     &
          UBOUND(VA,2), NPTS, BJSEA, BWN1, BCG1, BPIN, BPSC, BWC, BTB,   &
          BTI, BSH )
+#endif
     IERR = WW_SRCE_LAST_ERROR()
     CALL SRCE_CHECK ( 'W3SRCE (batched)', IERR )
     !
