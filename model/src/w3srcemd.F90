@@ -666,7 +666,11 @@ CONTAINS
     USE W3SIC3MD
 #endif
 #ifdef W3_IC4
+#ifdef W3_KOKKOS
+    USE W3KOKKOS_IC4MD, ONLY: W3SIC4 => W3KOKKOS_SIC4
+#else
     USE W3SIC4MD
+#endif
 #endif
 #ifdef W3_IC5
     USE W3SIC5MD
