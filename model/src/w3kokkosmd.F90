@@ -13,6 +13,9 @@
 !>
 !> Calling order:
 !>
+!>     CALL WW_KOKKOS_LOCAL_RANK ( RANK, NRANKS )
+!>                                           ! under MPI, before WW_KOKKOS_INIT:
+!>                                           ! the node-local rank and size
 !>     IERR = WW_KOKKOS_INIT ( -1 )          ! once per process, W3INIT
 !>     CALL W3KOKKOS_SETUP                   ! sets KOKKOS_SNL1
 !>     IERR = WW_SNL1_INIT ( NK, NTH, ..., SIG(1) )
@@ -322,7 +325,8 @@ MODULE W3KOKKOSMD
   INTERFACE
      !
      !> Start the Kokkos runtime. COMM_F is an MPI_Comm_c2f handle or -1;
-     !> phase 1 ignores it and takes the device from WW_KOKKOS_DEVICE_ID.
+     !> it is ignored: the device comes from WW_KOKKOS_DEVICE_ID, else from
+     !> the node-local rank of WW_KOKKOS_LOCAL_RANK, else 0.
      !> Idempotent. Returns 0 on success.
      INTEGER(C_INT) FUNCTION WW_KOKKOS_INIT ( COMM_F )                  &
           BIND(C, NAME='ww_kokkos_init')
@@ -330,22 +334,15 @@ MODULE W3KOKKOSMD
        INTEGER(C_INT), VALUE :: COMM_F
      END FUNCTION WW_KOKKOS_INIT
      !
-     !> Start the Kokkos runtime with node-local rank and size (unit M8,
-     !> PATCH.md section 41): binds local_rank % n_devices when
-     !> WW_KOKKOS_DEVICE_ID is unset, and budgets CPU threads per rank when
-     !> OMP_NUM_THREADS and KOKKOS_NUM_THREADS are unset.
-     INTEGER(C_INT) FUNCTION WW_KOKKOS_INIT_RANK ( COMM_F, LOCAL_RANK,  &
-          LOCAL_SIZE ) BIND(C, NAME='ww_kokkos_init_rank')
+     !> The node-local rank and size, from MPI_COMM_SPLIT_TYPE of
+     !> MPI_COMM_WORLD with MPI_COMM_TYPE_SHARED in W3INIT. Call before
+     !> WW_KOKKOS_INIT; without it the rank is 0 of 1. An out-of-range pair
+     !> is reported and ignored.
+     SUBROUTINE WW_KOKKOS_LOCAL_RANK ( RANK, NRANKS )                   &
+          BIND(C, NAME='ww_kokkos_local_rank')
        IMPORT :: C_INT
-       INTEGER(C_INT), VALUE :: COMM_F, LOCAL_RANK, LOCAL_SIZE
-     END FUNCTION WW_KOKKOS_INIT_RANK
-     !
-     !> Device id chosen by WW_KOKKOS_INIT_RANK / WW_KOKKOS_INIT on a GPU
-     !> backend, or -1 on CPU-only / before init.
-     INTEGER(C_INT) FUNCTION WW_KOKKOS_DEVICE_ID ( )                    &
-          BIND(C, NAME='ww_kokkos_device_id')
-       IMPORT :: C_INT
-     END FUNCTION WW_KOKKOS_DEVICE_ID
+       INTEGER(C_INT), VALUE :: RANK, NRANKS
+     END SUBROUTINE WW_KOKKOS_LOCAL_RANK
      !
      !> Release the shim's buffers and shut Kokkos down if, and only if,
      !> WW_KOKKOS_INIT started it.
@@ -1387,43 +1384,6 @@ CONTAINS
     KOKKOS_REGON(KOKKOS_NREG) = ON
   END SUBROUTINE W3KOKKOS_REGISTER
   !/ ------------------------------------------------------------------- /
-  !> Start the Kokkos runtime from W3INIT (unit M8, PATCH.md section 41).
-  !> Under W3_MPI, splits MPI_COMM_WAVE by MPI_COMM_TYPE_SHARED so each
-  !> rank passes its node-local rank and size to WW_KOKKOS_INIT_RANK.
-  SUBROUTINE W3KOKKOS_INIT_RUNTIME ( )
-#ifdef W3_MPI
-    USE MPI_F08, ONLY: MPI_COMM, MPI_COMM_SPLIT_TYPE,                   &
-         MPI_COMM_TYPE_SHARED, MPI_INFO_NULL, MPI_COMM_RANK,            &
-         MPI_COMM_SIZE, MPI_COMM_FREE
-    USE W3ADATMD, ONLY: MPI_COMM_WAVE
-#endif
-    USE W3SERVMD, ONLY: EXTCDE
-    IMPLICIT NONE
-    INTEGER(C_INT) :: IERR_K, LRANK, LSIZE
-#ifdef W3_MPI
-    TYPE(MPI_COMM) :: LOCAL_COMM
-    INTEGER        :: IR, ISZ, IERR_MPI
-    LRANK = -1_C_INT
-    LSIZE = 1_C_INT
-    CALL MPI_COMM_SPLIT_TYPE ( MPI_COMM_WAVE, MPI_COMM_TYPE_SHARED, 0,  &
-         MPI_INFO_NULL, LOCAL_COMM, IERR_MPI )
-    IF ( IERR_MPI == 0 ) THEN
-      CALL MPI_COMM_RANK ( LOCAL_COMM, IR, IERR_MPI )
-      IF ( IERR_MPI == 0 ) LRANK = INT ( IR, C_INT )
-      CALL MPI_COMM_SIZE ( LOCAL_COMM, ISZ, IERR_MPI )
-      IF ( IERR_MPI == 0 .AND. ISZ > 0 ) LSIZE = INT ( ISZ, C_INT )
-      CALL MPI_COMM_FREE ( LOCAL_COMM, IERR_MPI )
-    END IF
-    IERR_K = WW_KOKKOS_INIT_RANK ( INT ( MPI_COMM_WAVE%MPI_VAL, C_INT ),&
-         LRANK, LSIZE )
-#else
-    LRANK = 0_C_INT
-    LSIZE = 1_C_INT
-    IERR_K = WW_KOKKOS_INIT_RANK ( -1_C_INT, LRANK, LSIZE )
-#endif
-    IF ( IERR_K /= 0_C_INT ) CALL EXTCDE ( 1 )
-  END SUBROUTINE W3KOKKOS_INIT_RUNTIME
-  !/ ------------------------------------------------------------------- /
   !> One line in the log: every part this build can run on Kokkos, K (Kokkos)
   !> or F (Fortran) for this run, and how many are on Kokkos. Call from W3INIT
   !> after every W3KOKKOS_*_SETUP.
@@ -1432,11 +1392,6 @@ CONTAINS
     INTEGER, INTENT(IN)     :: NDS
     CHARACTER(LEN=4096)     :: LINE
     INTEGER                 :: NON, NALL, I
-    INTEGER(C_INT)          :: DEV_ID
-    DEV_ID = WW_KOKKOS_DEVICE_ID()
-    IF ( DEV_ID >= 0_C_INT ) THEN
-      WRITE (NDS,'(A,I0)') '  Kokkos GPU device id: ', DEV_ID
-    END IF
     IF ( WW_KOKKOS_PRESET_STATUS() == 1_C_INT ) THEN
       CALL GET_ENVIRONMENT_VARIABLE ( 'WW_KOKKOS_PRESET', LINE )
       WRITE (NDS,'(A)') '  Kokkos preset (WW_KOKKOS_PRESET): '//TRIM(LINE)

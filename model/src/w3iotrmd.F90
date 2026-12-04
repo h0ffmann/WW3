@@ -719,7 +719,7 @@ CONTAINS
 #ifdef W3_KOKKOS
     ! ww3-gpu: under WW_KOKKOS_IOPE=1 W3WAVE makes no host read of VA before
     ! this call; the columns section 4 reads or sends come back from the
-    ! device here, once MASK1 is known (PATCH.md sections 23 and 41).
+    ! device here, once MASK1 is known (PATCH.md sections 23 and 45).
     IF ( KOKKOS_IOPE .AND. .NOT. LPDLIB ) CALL W3KOKKOS_IOTR_READ
 #endif
     !

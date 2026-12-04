@@ -483,6 +483,10 @@ CONTAINS
     INTEGER                       :: NSEALout, NSEALMout
 #ifdef W3_KOKKOS
     INTEGER                       :: IERR_K
+#ifdef W3_MPI
+    TYPE(MPI_COMM)                :: KK_COMM_LOCAL
+    INTEGER                       :: KK_LOCAL_RANK, KK_LOCAL_SIZE
+#endif
 #endif
     !/
     !/ ------------------------------------------------------------------- /
@@ -747,12 +751,26 @@ CONTAINS
 #ifdef W3_KOKKOS
     !
     ! 2.a.1 Start the Kokkos runtime and build the ported tables (ww3-gpu,
-    !       kokkos/src/fortran_iface). W3KOKKOS_INIT_RUNTIME is idempotent
-    !       and binds node-local rank -> GPU device under W3_MPI (PATCH.md
-    !       section 41); WW_SNL1_INIT builds the tables of grid IMOD, which
-    !       W3SRCE selects again by IGRID (W3SETG sets IGRID = IMOD).
+    !       kokkos/src/fortran_iface). WW_KOKKOS_INIT is idempotent;
+    !       WW_SNL1_INIT builds the tables of grid IMOD, which W3SRCE
+    !       selects again by IGRID (W3SETG sets IGRID = IMOD).
     !
-    CALL W3KOKKOS_INIT_RUNTIME
+#ifdef W3_MPI
+    ! The node-local rank selects the device when WW_KOKKOS_DEVICE_ID is
+    ! unset (ww3-gpu, MPI plan M8). MPI_COMM_WORLD, not MPI_COMM_WAVE:
+    ! under ww3_multi the wave communicator is per grid, and two grids'
+    ! ranks on one node still need distinct devices. W3INIT runs the same
+    ! grid sequence on every rank, so the split is symmetric.
+    CALL MPI_COMM_SPLIT_TYPE ( MPI_COMM_WORLD, MPI_COMM_TYPE_SHARED, 0, &
+                               MPI_INFO_NULL, KK_COMM_LOCAL, IERR_MPI )
+    IF ( IERR_MPI /= MPI_SUCCESS ) CALL EXTCDE ( 1 )
+    CALL MPI_COMM_RANK ( KK_COMM_LOCAL, KK_LOCAL_RANK, IERR_MPI )
+    CALL MPI_COMM_SIZE ( KK_COMM_LOCAL, KK_LOCAL_SIZE, IERR_MPI )
+    CALL MPI_COMM_FREE ( KK_COMM_LOCAL, IERR_MPI )
+    CALL WW_KOKKOS_LOCAL_RANK ( KK_LOCAL_RANK, KK_LOCAL_SIZE )
+#endif
+    IERR_K = WW_KOKKOS_INIT ( -1 )
+    IF ( IERR_K /= 0 ) CALL EXTCDE ( 1 )
     CALL W3KOKKOS_SETUP
 #ifdef W3_NL1
     ! The Kokkos W3SRCE calls the Kokkos DIA, so it needs these tables too.

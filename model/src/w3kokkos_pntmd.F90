@@ -127,7 +127,7 @@ CONTAINS
   !/ ------------------------------------------------------------------- /
   !> Call in place of W3KOKKOS_VA_HOST_READ right before CALL W3IOBC
   !> ( 'WRITE', ... ) under W3_SHRD, or right before MPI_STARTALL of IRQBP1
-  !> under W3_MPI (PATCH.md section 41): the columns ISBPO(1:NBO2(NFBPO)) of
+  !> under W3_MPI (PATCH.md section 45): the columns ISBPO(1:NBO2(NFBPO)) of
   !> VA that this rank reads or sends (w3iobcmd.F90:660-668 under W3_SHRD;
   !> w3initmd.F90:5290-5305 under W3_MPI). ISBPO is set by ww3_grid
   !> (w3gridmd.F90:6023, a sea point, never 0) and read with the model definition.
@@ -162,7 +162,7 @@ CONTAINS
   !> set MASK1, before its section 4 reads A (= VA): under W3_SHRD the
   !> columns MAPFS(IY,IX) with MASK1(IY,IX) and MAPSTA(IY,IX) > 0
   !> (w3iotrmd.F90:728-747, :774, :808-819); under W3_MPI every masked
-  !> point with MAPFS(IY,IX) /= 0 owned by this rank (PATCH.md section 41:
+  !> point with MAPFS(IY,IX) /= 0 owned by this rank (PATCH.md section 45:
   !> section 4.c sends A(1,1,JSEA) for non-NAPTRK ranks before testing
   !> TSTSTR == 'SEA', w3iotrmd.F90:790-807).
   SUBROUTINE W3KOKKOS_IOTR_READ ( )

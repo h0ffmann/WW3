@@ -2004,9 +2004,23 @@ CONTAINS
 #ifdef W3_PDLIB
               IF (FLCX .or. FLCY) THEN
                 IF (.NOT. FSTOTALIMP .AND. .NOT. FSTOTALEXP) THEN
-                  DO ISPEC=1,NSPEC
-                    CALL PDLIB_W3XYPUG ( ISPEC, FACX, FACX, DTG, VGX, VGY, UGDTUPDATE )
-                  END DO
+#ifdef W3_KOKKOS
+                  ! ww3-gpu: the per-component explicit driver on Kokkos behind
+                  ! WW_KOKKOS_PDLIB (w3kokkos_pdlibmd.F90, PATCH.md section 42); the ISPEC
+                  ! loop stays here, its MPI calls are the Fortran's, run by that module's
+                  ! hooks in the routine's order.
+                  IF (KOKKOS_PDLIB) THEN
+                    DO ISPEC=1,NSPEC
+                      CALL W3KOKKOS_PDLIB_XYPUG ( IMOD, ISPEC, FACX, FACX, DTG, VGX, VGY, UGDTUPDATE )
+                    END DO
+                  ELSE
+#endif
+                    DO ISPEC=1,NSPEC
+                      CALL PDLIB_W3XYPUG ( ISPEC, FACX, FACX, DTG, VGX, VGY, UGDTUPDATE )
+                    END DO
+#ifdef W3_KOKKOS
+                  END IF
+#endif
                 END IF
               END IF
 #endif
@@ -2035,7 +2049,18 @@ CONTAINS
               ELSE IF(FSTOTALEXP .and. (IT .ne. 0)) THEN
 #endif
 #ifdef W3_PDLIB
+#ifdef W3_KOKKOS
+                ! ww3-gpu: the explicit block on Kokkos behind WW_KOKKOS_PDLIB
+                ! (w3kokkos_pdlibmd.F90, PATCH.md section 42); RD1/RD2 are the dummies
+                ! PDLIB_W3XYPUG_BLOCK_EXPLICIT computes (:2873-2879), in that wrapper.
+                IF (KOKKOS_PDLIB) THEN
+                  CALL W3KOKKOS_PDLIB_EXPL ( IMOD, FACX, FACX, DTG, VGX, VGY, UGDTUPDATE )
+                ELSE
+#endif
                 CALL PDLIB_W3XYPUG_BLOCK_EXPLICIT(IMOD, FACX, FACX, DTG, VGX, VGY, UGDTUPDATE )
+#ifdef W3_KOKKOS
+                END IF
+#endif
 #endif
 #ifdef W3_PDLIB
               ENDIF
@@ -2716,7 +2741,7 @@ CONTAINS
 #endif
 #ifdef W3_KOKKOS
         ! ww3-gpu: VA current on the host before each reader of it below, not once for all, so
-        ! that an output time with W3OUTG/W3CPRT on Kokkos copies no VA (PATCH.md sections 15, 41).
+        ! that an output time with W3OUTG/W3CPRT on Kokkos copies no VA (PATCH.md sections 15, 45).
         IF ( LOCAL .AND. FLPART ) CALL W3KOKKOS_VA_HOST_READ
 #endif
         IF ( LOCAL .AND. FLPART ) CALL W3CPRT ( IMOD )
@@ -2794,7 +2819,7 @@ CONTAINS
           IF ( DSEC21(TIME,TONEXT(:,2)).EQ.0. ) THEN
 #ifdef W3_KOKKOS
             ! ww3-gpu: under WW_KOKKOS_IOPE=1 only the IRQPO1 send columns of VA come
-            ! back from the device before MPI_STARTALL (PATCH.md sections 38 and 41).
+            ! back from the device before MPI_STARTALL (PATCH.md sections 38 and 45).
             IF ( KOKKOS_IOPE .AND. .NOT. LPDLIB ) THEN
               CALL W3KOKKOS_IOPE_READ
             ELSE
@@ -2817,7 +2842,7 @@ CONTAINS
         IF ( FLOUT(4) .AND. NRQRS.NE.0 ) THEN
           IF ( DSEC21(TIME,TONEXT(:,4)).EQ.0. ) THEN
 #ifdef W3_KOKKOS
-            ! ww3-gpu: restart sends VA on the host (PATCH.md section 41).
+            ! ww3-gpu: restart sends VA on the host (PATCH.md section 45).
             CALL W3KOKKOS_VA_HOST_READ
 #endif
             CALL MPI_STARTALL ( NRQRS, IRQRS , IERR_MPI )
@@ -2836,7 +2861,7 @@ CONTAINS
         IF ( FLOUT(8) .AND. NRQRS.NE.0 ) THEN
           IF ( DSEC21(TIME,TONEXT(:,8)).EQ.0. ) THEN
 #ifdef W3_KOKKOS
-            ! ww3-gpu: second restart stream sends VA on the host (PATCH.md section 41).
+            ! ww3-gpu: second restart stream sends VA on the host (PATCH.md section 45).
             CALL W3KOKKOS_VA_HOST_READ
 #endif
             CALL MPI_STARTALL ( NRQRS, IRQRS , IERR_MPI )
@@ -2856,7 +2881,7 @@ CONTAINS
           IF ( DSEC21(TIME,TONEXT(:,5)).EQ.0. ) THEN
 #ifdef W3_KOKKOS
             ! ww3-gpu: under WW_KOKKOS_IOPE=1 only the IRQBP1 send columns of VA come
-            ! back from the device before MPI_STARTALL (PATCH.md section 41).
+            ! back from the device before MPI_STARTALL (PATCH.md section 45).
             IF ( KOKKOS_IOPE .AND. .NOT. LPDLIB ) THEN
               CALL W3KOKKOS_IOBC_READ
             ELSE
@@ -2988,7 +3013,7 @@ CONTAINS
                 !
 #ifdef W3_KOKKOS
                 ! ww3-gpu: under WW_KOKKOS_IOPE=1 W3IOTR reads back the columns it
-                ! writes or sends itself, once it has read the track file (PATCH.md sections 23, 41).
+                ! writes or sends itself, once it has read the track file (PATCH.md sections 23, 45).
                 IF ( .NOT. KOKKOS_IOPE .OR. LPDLIB ) CALL W3KOKKOS_VA_HOST_READ
 #endif
                 CALL W3IOTR ( NDS(11), NDS(12), VA, IMOD )
@@ -3018,7 +3043,7 @@ CONTAINS
               ELSE IF ( J .EQ. 6 ) THEN
 #ifdef W3_KOKKOS
                 ! ww3-gpu: W3IOSF reads ICPRT and DTPRT, no VA (w3iosfmd.F90:429-453), so with
-                ! W3CPRT on Kokkos it needs no host copy of VA (PATCH.md sections 27, 41).
+                ! W3CPRT on Kokkos it needs no host copy of VA (PATCH.md sections 27, 45).
                 IF ( .NOT. KOKKOS_CPRT ) CALL W3KOKKOS_VA_HOST_READ
 #endif
                 CALL W3IOSF ( NDS(13), IMOD )
