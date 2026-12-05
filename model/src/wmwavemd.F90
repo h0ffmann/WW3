@@ -1368,12 +1368,15 @@ CONTAINS
                   ! communicator that W3SETO/W3SETG point, w3odatmd.F90:1660
                   ! -1662; the whole read stands when IOPE is off, and under
                   ! PDLIB, where no resident part runs and W3MPIP's mapping
-                  ! answers from the YOW pools).
-                  IF ( KOKKOS_IOPE .AND. .NOT. LPDLIB ) THEN
+                  ! answers from the YOW pools). Do no sync when this rank has
+                  ! no point requests, and bind the VA owner grid in both paths.
+                  IF ( NRQPO .NE. 0 ) THEN
                     CALL W3SETG ( I, MDSE, MDST )
-                    CALL W3KOKKOS_IOPE_READ
-                  ELSE
-                    CALL W3KOKKOS_VA_HOST_READ
+                    IF ( KOKKOS_IOPE .AND. .NOT. LPDLIB ) THEN
+                      CALL W3KOKKOS_IOPE_READ
+                    ELSE
+                      CALL W3KOKKOS_VA_HOST_READ
+                    END IF
                   END IF
 #endif
 #ifdef W3_MPI
