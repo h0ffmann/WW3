@@ -2901,7 +2901,7 @@ CONTAINS
   !>
   !> @author H. L. Tolman  @date 22-Jan-2007
   !>
-  SUBROUTINE WMIOEG ( IMOD, DONE )
+  SUBROUTINE WMIOEG ( IMOD, POST_ONLY )
     !/
     !/                  +-----------------------------------+
     !/                  | WAVEWATCH III           NOAA/NCEP |
@@ -2934,7 +2934,7 @@ CONTAINS
     !     ----------------------------------------------------------------
     !       IMOD    Int.   I   Model number of grid from which data is to
     !                          be gathered.
-    !       DONE    Log.   O   Flag for completion of operation (opt).
+    !       POST_ONLY  Log. I   Post MPI receives without gathering (opt).
     !     ----------------------------------------------------------------
     !
     !  4. Subroutines used :
@@ -3007,7 +3007,7 @@ CONTAINS
     !/ Parameter list
     !/
     INTEGER, INTENT(IN)            :: IMOD
-    LOGICAL, INTENT(OUT), OPTIONAL :: DONE
+    LOGICAL, INTENT(IN), OPTIONAL  :: POST_ONLY
     !/
     !/ ------------------------------------------------------------------- /
     !/ Local parameters
@@ -3024,9 +3024,6 @@ CONTAINS
     INTEGER                 :: IT0, ITAG, IFROM, IERR_MPI,     &
          NA, IP, I1, I2
 #endif
-#ifdef W3_MPIT
-    INTEGER                 :: ICOUNT
-#endif
     INTEGER, POINTER        :: VTIME(:)
 #ifdef W3_MPI
     INTEGER, POINTER        :: NRQ
@@ -3037,8 +3034,6 @@ CONTAINS
     REAL, POINTER           :: SPEC1(:,:), SPEC2(:,:), SPEC(:,:)
 #ifdef W3_MPI
     REAL, POINTER           :: SEQL(:,:,:)
-    LOGICAL                 :: FLAGOK
-    LOGICAL                 :: FLAG
 #endif
     !/
 #ifdef W3_S
@@ -3053,10 +3048,7 @@ CONTAINS
     WRITE (MDST,9001) 'NREC', EQSTGE(IMOD,:)%NREC
 #endif
     !
-    IF ( PRESENT(DONE) ) DONE = .FALSE.
-    !
     IF ( EQSTGE(IMOD,IMOD)%NREC .EQ. 0 ) THEN
-      IF ( PRESENT(DONE) ) DONE = .TRUE.
 #ifdef W3_T
       WRITE (MDST,9002)
 #endif
@@ -3232,81 +3224,26 @@ CONTAINS
     END IF
 #endif
     !
-    ! 1.b.2 EQLSTA = 1
-    !       Wait for communication to finish.
-    !       If DONE defined, check if done, otherwise wait.
+    ! The scheduler posts receives before local peer grids have staged
+    ! their spectra. Only the later gather may read or blend those spectra.
+#ifdef W3_MPI
+    IF ( PRESENT(POST_ONLY) ) THEN
+      IF ( POST_ONLY ) RETURN
+    END IF
     !
-#ifdef W3_MPI
     IF ( EQLSTA(IMOD) .EQ. 1 ) THEN
-#endif
-      !
-#ifdef W3_MPI
       NRQ    => MDATAS(IMOD)%NRQEQG
       IRQ    => MDATAS(IMOD)%IRQEQG
       ALLOCATE ( STATUS(NRQ) )
-#endif
-      !
-      ! ..... Test communication if DONE is present, wait otherwise
-      !
-#ifdef W3_MPI
-      IF ( PRESENT(DONE) ) THEN
-#endif
-        !
-#ifdef W3_MPI
-        CALL MPI_TESTALL ( NRQ, IRQ, FLAGOK, STATUS,       &
-             IERR_MPI )
-#endif
-        !
-#ifdef W3_MPIT
-        ICOUNT = 0
-        DO I=1, NRQ
-          CALL MPI_TEST ( IRQ(I), FLAG, STATUS(1),      &
-               IERR_MPI )
-          FLAGOK = FLAGOK .AND. FLAG
-          IF ( FLAG ) ICOUNT = ICOUNT + 1
-        END DO
-        WRITE (MDST,9019) 100. * REAL(ICOUNT) / REAL(NRQ)
-#endif
-        !
-#ifdef W3_MPI
-      ELSE
-#endif
-        !
-#ifdef W3_MPI
-        CALL MPI_WAITALL ( NRQ, IRQ, STATUS, IERR_MPI )
-        FLAGOK = .TRUE.
-#endif
-#ifdef W3_MPIT
-        WRITE (MDST,9019) 100.
-#endif
-        !
-#ifdef W3_MPI
-      END IF
-#endif
-      !
-#ifdef W3_MPI
+      CALL MPI_WAITALL ( NRQ, IRQ, STATUS, IERR_MPI )
       DEALLOCATE ( STATUS )
-#endif
-      !
-      ! ..... Go on based on FLAGOK
-      !
-#ifdef W3_MPI
-      IF ( FLAGOK ) THEN
-        IF ( NRQ.NE.0 ) DEALLOCATE ( MDATAS(IMOD)%IRQEQG )
-        NRQ    = 0
-      ELSE
-        RETURN
-      END IF
-#endif
-      !
-#ifdef W3_MPI
+      IF ( NRQ.NE.0 ) DEALLOCATE ( MDATAS(IMOD)%IRQEQG )
+      NRQ    = 0
       EQLSTA(IMOD) = 0
-#endif
 #ifdef W3_MPIT
+      WRITE (MDST,9019) 100.
       WRITE (MDST,9011) EQLSTA(IMOD)
 #endif
-      !
-#ifdef W3_MPI
     END IF
 #endif
     !
@@ -3461,11 +3398,6 @@ CONTAINS
     DEALLOCATE ( KCOLS )
     !
 #endif
-    ! -------------------------------------------------------------------- /
-    ! 3.  Set flag if requested
-    !
-    IF ( PRESENT(DONE) ) DONE = .TRUE.
-    !
 #ifdef W3_PDLIB
     CALL PDLIB_exchange2Dreal_zero(VA)
 #endif

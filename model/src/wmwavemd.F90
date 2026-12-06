@@ -1063,7 +1063,7 @@ CONTAINS
 #ifdef W3_MPI
             IF ( .NOT.FLEQOK(I) .AND. .NOT.PREGTE(I) ) THEN
               IF ( MPI_COMM_GRD.NE.MPI_COMM_NULL )    &
-                   CALL WMIOEG (I,FLAG)
+                   CALL WMIOEG ( I, POST_ONLY=.TRUE. )
               PREGTE(I) = .TRUE.
             END IF
 #endif
