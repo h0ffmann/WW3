@@ -761,8 +761,14 @@ CONTAINS
     ! under ww3_multi the wave communicator is per grid, and two grids'
     ! ranks on one node still need distinct devices. W3INIT runs the same
     ! grid sequence on every rank, so the split is symmetric.
+#ifdef W3_OASIS
+    ! Only WW3 ranks enter W3INIT in an OASIS-coupled run.
+    CALL MPI_COMM_SPLIT_TYPE ( MPI_COMM_WAVE, MPI_COMM_TYPE_SHARED, 0, &
+                               MPI_INFO_NULL, KK_COMM_LOCAL, IERR_MPI )
+#else
     CALL MPI_COMM_SPLIT_TYPE ( MPI_COMM_WORLD, MPI_COMM_TYPE_SHARED, 0, &
                                MPI_INFO_NULL, KK_COMM_LOCAL, IERR_MPI )
+#endif
     IF ( IERR_MPI /= MPI_SUCCESS ) CALL EXTCDE ( 1 )
     CALL MPI_COMM_RANK ( KK_COMM_LOCAL, KK_LOCAL_RANK, IERR_MPI )
     CALL MPI_COMM_SIZE ( KK_COMM_LOCAL, KK_LOCAL_SIZE, IERR_MPI )
